@@ -146,7 +146,7 @@
     <string name="unknown_payment">Não informado</string>
     <string name="ai_title">Provedores de IA</string>
     <string name="ai_explain">Usados para separar os itens dos recibos em categorias. São tentados nesta ordem; um provedor sem chave é pulado. Os pagos só são usados quando os de cima falham. As chaves ficam criptografadas só neste celular.</string>
-    <string name="ai_row_body">Chaves do Gemini, Groq, DeepSeek, Claude, OpenAI</string>
+    <string name="ai_row_body">Chaves do Gemini, OpenRouter, DeepSeek, Claude, OpenAI, Groq</string>
     <string name="ai_free">Grátis</string>
     <string name="ai_paid">Pago</string>
     <string name="ai_images">Imagens</string>

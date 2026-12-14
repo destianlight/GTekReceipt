@@ -147,7 +147,7 @@
     <string name="unknown_payment">Not stated</string>
     <string name="ai_title">AI providers</string>
     <string name="ai_explain">Used to sort receipt items into categories. They are tried in this order; a provider without a key is skipped. Paid ones are only used when the ones above fail. Keys are stored encrypted on this phone only.</string>
-    <string name="ai_row_body">Gemini, Groq, DeepSeek, Claude, OpenAI keys</string>
+    <string name="ai_row_body">Gemini, OpenRouter, DeepSeek, Claude, OpenAI, Groq keys</string>
     <string name="ai_free">Free</string>
     <string name="ai_paid">Paid</string>
     <string name="ai_images">Images</string>

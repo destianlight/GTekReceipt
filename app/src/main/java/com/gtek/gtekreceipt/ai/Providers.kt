@@ -17,10 +17,12 @@ enum class Provider(
     val keyPage: String,
 ) {
     GEMINI("Google Gemini", paid = false, images = true, defaultModel = "gemini-3.1-flash-lite", keyHint = "AIza…", keyPage = "aistudio.google.com"),
-    GROQ("Groq", paid = false, images = false, defaultModel = "openai/gpt-oss-120b", keyHint = "gsk_…", keyPage = "console.groq.com"),
+    // "openrouter/free" routes to a free model that fits the request (incl. images / JSON output).
+    OPENROUTER("OpenRouter", paid = false, images = true, defaultModel = "openrouter/free", keyHint = "sk-or-v1-…", keyPage = "openrouter.ai/keys"),
     DEEPSEEK("DeepSeek", paid = true, images = true, defaultModel = "deepseek-flash", keyHint = "sk-…", keyPage = "platform.deepseek.com"),
     CLAUDE("Anthropic Claude", paid = true, images = true, defaultModel = null, keyHint = "sk-ant-…", keyPage = "console.anthropic.com"),
     OPENAI("OpenAI", paid = true, images = true, defaultModel = null, keyHint = "sk-…", keyPage = "platform.openai.com"),
+    GROQ("Groq", paid = true, images = false, defaultModel = "openai/gpt-oss-120b", keyHint = "gsk_…", keyPage = "console.groq.com"),
 }
 
 /** Why a provider couldn't answer. Everything except [InvalidKey] just moves on to the next provider. */
@@ -67,7 +69,7 @@ object AiClient {
                 ?.ifEmpty { null } ?: throw AiFailure.BadReply(p, "Empty answer")
         }
         else -> {
-            // OpenAI-style chat completions: Groq, DeepSeek, OpenAI.
+            // OpenAI-style chat completions: OpenRouter, Groq, DeepSeek, OpenAI.
             val body = linkedMapOf<String, Any?>(
                 "model" to model,
                 "messages" to listOf(
@@ -78,7 +80,10 @@ object AiClient {
             )
             // Newer OpenAI models only accept the default temperature.
             if (p != Provider.OPENAI) body["temperature"] = 0
-            val root = post(p, baseUrl(p) + "/chat/completions", mapOf("Authorization" to "Bearer $key"), Json.write(body))
+            val headers = mutableMapOf("Authorization" to "Bearer $key")
+            // OpenRouter's optional app identification.
+            if (p == Provider.OPENROUTER) headers["X-Title"] = "GTek-Recibo"
+            val root = post(p, baseUrl(p) + "/chat/completions", headers, Json.write(body))
             root.arr("choices")?.firstOrNull().obj("message").str("content")?.ifEmpty { null }
                 ?: throw AiFailure.BadReply(p, "Empty answer")
         }
@@ -107,6 +112,7 @@ object AiClient {
             Provider.CLAUDE -> ids.firstOrNull { "haiku" in it } ?: ids.firstOrNull()
             Provider.OPENAI -> ids.filter { Regex("^gpt-\\d+(\\.\\d+)?o?-mini$").matches(it) }.maxByOrNull { version(it) }
                 ?: ids.firstOrNull { it.startsWith("gpt-") && "mini" in it && !bad.containsMatchIn(it) }
+            Provider.OPENROUTER -> ids.firstOrNull { it == "openrouter/free" } ?: ids.firstOrNull { it.endsWith(":free") && !bad.containsMatchIn(it) }
             Provider.GROQ -> ids.firstOrNull { "gpt-oss-120b" in it } ?: ids.firstOrNull { "70b" in it && !bad.containsMatchIn(it) }
                 ?: ids.firstOrNull { !bad.containsMatchIn(it) }
             Provider.DEEPSEEK -> ids.firstOrNull { it == "deepseek-flash" } ?: ids.firstOrNull { "flash" in it }
@@ -115,6 +121,7 @@ object AiClient {
     }
 
     private fun baseUrl(p: Provider) = when (p) {
+        Provider.OPENROUTER -> "https://openrouter.ai/api/v1"
         Provider.GROQ -> "https://api.groq.com/openai/v1"
         Provider.DEEPSEEK -> "https://api.deepseek.com"
         Provider.OPENAI -> "https://api.openai.com/v1"

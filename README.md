@@ -34,8 +34,9 @@ Rio de Janeiro (RJ) only for now.
 
 - Every item gets a **category** (one list shared by all ledgers, Portuguese names, starts with 12 seed categories).
 - **AI providers** (Settings → AI providers), tried in this fixed order, skipped when they have no key:
-  1. Google Gemini (free; default model `gemini-3.1-flash-lite`) 2. Groq (free; `openai/gpt-oss-120b`)
-  3. DeepSeek (paid; `deepseek-flash`) 4. Anthropic Claude (paid; picks a Haiku model) 5. OpenAI (paid; picks a `gpt-*-mini`).
+  1. Google Gemini (free; default model `gemini-3.1-flash-lite`) 2. OpenRouter (free; `openrouter/free` picks a free model)
+  3. DeepSeek (paid; `deepseek-flash`) 4. Anthropic Claude (paid; picks a Haiku model) 5. OpenAI (paid; picks a `gpt-*-mini`)
+  6. Groq (`openai/gpt-oss-120b`; moved last, its free tier is too limited).
   Rate limit / error / timeout / no internet → next provider. Refused key → message, then next. All fail → items stay
   uncategorised and are retried later (app start, next receipt, or "Categorise now").
   Keys are AES-encrypted with an Android Keystore key. Model field optional. Test button and monthly request counter per provider.
