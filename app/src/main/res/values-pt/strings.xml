@@ -144,6 +144,47 @@
     <string name="report_empty_title">Nada para mostrar</string>
     <string name="report_empty_body">Não há recibos neste período. Tente outro filtro de data.</string>
     <string name="unknown_payment">Não informado</string>
+    <string name="ai_title">Provedores de IA</string>
+    <string name="ai_explain">Usados para separar os itens dos recibos em categorias. São tentados nesta ordem; um provedor sem chave é pulado. Os pagos só são usados quando os de cima falham. As chaves ficam criptografadas só neste celular.</string>
+    <string name="ai_row_body">Chaves do Gemini, Groq, DeepSeek, Claude, OpenAI</string>
+    <string name="ai_free">Grátis</string>
+    <string name="ai_paid">Pago</string>
+    <string name="ai_images">Imagens</string>
+    <string name="ai_key">Chave da API</string>
+    <string name="ai_model">Modelo (opcional)</string>
+    <string name="ai_model_auto">escolhido automaticamente</string>
+    <string name="ai_get_key">Pegue uma chave em %1$s</string>
+    <string name="ai_usage">%1$d pedidos este mês</string>
+    <string name="ai_test_ok">Funcionou: %1$s colocou o item de teste em “%2$s”.</string>
+    <string name="action_test">Testar</string>
+    <string name="msg_ai_invalid_key">%1$s recusou a chave da API. Confira em Provedores de IA.</string>
+    <string name="msg_categorise_failed">Falha ao categorizar.</string>
+    <string name="msg_category_exists">Já existe uma categoria chamada “%1$s”.</string>
+    <string name="categories_title">Categorias</string>
+    <string name="categories_row_body">Compartilhadas por todos os livros. Renomear, criar ou excluir.</string>
+    <string name="categories_explain">As categorias são compartilhadas por todos os livros. A IA usa estas e cria novas quando nenhuma serve. Toque em uma para renomear, mudar a cor ou excluir.</string>
+    <string name="cat_running">Categorizando itens…</string>
+    <string name="cat_last_provider">Último usado: %1$s</string>
+    <string name="cat_no_keys">Nenhuma chave de IA ainda. Adicione uma chave grátis do Gemini para separar os itens automaticamente.</string>
+    <string name="cat_failed">Todos os provedores de IA falharam da última vez. O app vai tentar de novo mais tarde.</string>
+    <string name="action_categorise_now">Categorizar agora</string>
+    <string name="action_add_key">Adicionar chave</string>
+    <string name="action_new_category">Nova categoria</string>
+    <string name="action_delete_category">Excluir categoria</string>
+    <string name="new_category_title">Nova categoria</string>
+    <string name="edit_category_title">Editar categoria</string>
+    <string name="pick_category_title">Categoria</string>
+    <string name="pick_category_rule">Sua escolha vale para este produto em todos os recibos.</string>
+    <string name="no_category">Sem categoria</string>
+    <string name="report_categories">Por categoria</string>
+    <plurals name="cat_uncategorised">
+        <item quantity="one">%d item sem categoria</item>
+        <item quantity="other">%d itens sem categoria</item>
+    </plurals>
+    <plurals name="delete_category_body">
+        <item quantity="one">%d item vai ficar sem categoria e ser separado de novo pela IA.</item>
+        <item quantity="other">%d itens vão ficar sem categoria e ser separados de novo pela IA.</item>
+    </plurals>
     <plurals name="report_unverified">
         <item quantity="one">%d recibo não está verificado: os itens não somam o total.</item>
         <item quantity="other">%d recibos não estão verificados: os itens não somam o total.</item>
@@ -182,6 +223,7 @@
         <item>Nº</item>
         <item>Código</item>
         <item>Item</item>
+        <item>Categoria</item>
         <item>Qtd.</item>
         <item>Unid.</item>
         <item>Valor unit.</item>
@@ -195,6 +237,7 @@
         <item>Nº</item>
         <item>Código</item>
         <item>Item</item>
+        <item>Categoria</item>
         <item>Qtd.</item>
         <item>Unid.</item>
         <item>Valor unit.</item>

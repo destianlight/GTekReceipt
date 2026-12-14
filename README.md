@@ -30,6 +30,22 @@ Rio de Janeiro (RJ) only for now.
   - File name: `GTek-Recibo <ledger> <from>_<to>.xlsx`.
 - Fix: allows plain `http://` SEFAZ QR links (e.g. `http://www4.fazenda.rj.gov.br/...`) for `*.gov.br` only.
 
+## Build 3: AI categories
+
+- Every item gets a **category** (one list shared by all ledgers, Portuguese names, starts with 12 seed categories).
+- **AI providers** (Settings → AI providers), tried in this fixed order, skipped when they have no key:
+  1. Google Gemini (free; default model `gemini-3.1-flash-lite`) 2. Groq (free; `openai/gpt-oss-120b`)
+  3. DeepSeek (paid; `deepseek-flash`) 4. Anthropic Claude (paid; picks a Haiku model) 5. OpenAI (paid; picks a `gpt-*-mini`).
+  Rate limit / error / timeout / no internet → next provider. Refused key → message, then next. All fail → items stay
+  uncategorised and are retried later (app start, next receipt, or "Categorise now").
+  Keys are AES-encrypted with an Android Keystore key. Model field optional. Test button and monthly request counter per provider.
+- The AI gets the current category list, uses one when it fits, otherwise creates a new one (max 40 categories).
+- **Memory**: each product (normalised name) is remembered, so it's never sent to the AI twice. A user's choice
+  (tap the category chip on an item) becomes the rule for that product everywhere and is never overridden by the AI.
+- **Categories screen**: status, "Categorise now", add, rename, recolour, delete (items go back to uncategorised).
+- Reports: "By category" (item totals). Export: Category column in the Items sheet and the CSV.
+- Database version 2 (migration adds categories, product memory, item category; old items keep working).
+
 Later: AI reading of receipt photos, manual entry.
 
 ## Delivering code as a zip
@@ -46,6 +62,7 @@ files or add `.github/workflows` files (paste those by hand).
 | `data/` | SQLite database (`Db`), `Repo`, models. Receipt fields are optional so any source fits (NFC-e QR, AI scan, manual). |
 | `ui/` | Compose screens, `AppViewModel`, theme |
 | `report/` | Report totals and chart buckets (pure Kotlin) |
+| `ai/` | Providers (plain HTTPS), fallback chain, prompt + reply rules, categoriser job, encrypted key storage |
 | `export/` | .xlsx writer (no library, plain zip + XML) and CSV writer (pure Kotlin) |
 | `util/Format.kt` | R$ money, Brasília dates, date filter presets |
 

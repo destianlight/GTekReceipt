@@ -17,6 +17,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LibraryBooks
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -114,6 +116,8 @@ fun SettingsScreen(vm: AppViewModel) {
                     }
                 }
             }
+            item { NavRow(Icons.Rounded.AutoAwesome, stringResource(R.string.ai_title), stringResource(R.string.ai_row_body)) { vm.go(Screen.AiSettings) } }
+            item { NavRow(Icons.Rounded.Category, stringResource(R.string.categories_title), stringResource(R.string.categories_row_body)) { vm.go(Screen.Categories) } }
             item {
                 Surface(
                     onClick = { vm.go(Screen.Ledgers) },
@@ -149,6 +153,26 @@ fun SettingsScreen(vm: AppViewModel) {
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun NavRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, body: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
         }
     }
 }

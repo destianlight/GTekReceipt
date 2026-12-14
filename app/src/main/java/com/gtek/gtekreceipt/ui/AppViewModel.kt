@@ -47,6 +47,8 @@ sealed interface Screen {
     data class Reading(val qrText: String) : Screen
     data class Detail(val receiptId: Long, val justSaved: Boolean = false) : Screen
     data object Reports : Screen
+    data object Categories : Screen
+    data object AiSettings : Screen
     data object Ledgers : Screen
     data object Settings : Screen
 }
@@ -80,6 +82,25 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as App
     private val repo = app.repo
     private val prefs = app.prefs
+    val aiPrefs = app.aiPrefs
+    private val categoryJob = app.categoryJob
+
+    /** Ticks whenever the database changes. */
+    val changes = repo.changes
+
+    /** What the AI categoriser is doing. */
+    val categoryStatus = categoryJob.status
+
+    /** Runs the categoriser in the background (does nothing if it's already running). */
+    fun categorise() {
+        viewModelScope.launch {
+            try {
+                categoryJob.run()
+            } catch (t: Throwable) {
+                message(UiMessage(R.string.msg_categorise_failed, details = StepError("Categorise", t).full()))
+            }
+        }
+    }
 
     val backStack = mutableStateListOf<Screen>(Screen.Home)
     val screen: Screen get() = backStack.last()
@@ -119,7 +140,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val (from, to) = f.epochRange()
             val receipts = repo.receipts(ledger.id, from, to)
             val items = repo.itemsInRange(ledger.id, from, to)
-            ReportState(true, ledger, f, withContext(Dispatchers.Default) { ReportBuilder.build(receipts, items, f.days()) })
+            val names = repo.categories().associate { it.id to it.name }
+            ReportState(true, ledger, f, withContext(Dispatchers.Default) {
+                ReportBuilder.build(receipts, items, f.days(), categoryNames = names)
+            })
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReportState())
 
@@ -136,11 +160,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val (from, to) = filter.epochRange()
         val receipts = repo.receipts(ledger.id, from, to).sortedBy { it.issuedAt }
         val items = repo.itemsInRange(ledger.id, from, to).groupBy { it.receiptId }
+        val names = repo.categories().associate { it.id to it.name }
         return withContext(Dispatchers.IO) {
             val dir = File(app.cacheDir, "exports").apply { mkdirs() }
             dir.listFiles()?.forEach { it.delete() }
             val file = File(dir, exportFileName(ledger.name, filter, format))
-            val data = ExportData(ledger.name, periodLabel, receipts, items)
+            val data = ExportData(ledger.name, periodLabel, receipts, items, categoryNames = names)
             file.outputStream().buffered().use { out ->
                 when (format) {
                     ExportFormat.XLSX -> Export.xlsx(out, data, labels)
@@ -271,8 +296,37 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 unit = it.unit, unitPrice = it.unitPrice, totalCents = it.totalCents,
             )
         }
-        return repo.insertReceipt(receipt, items, rawPage)
+        val id = repo.insertReceipt(receipt, items, rawPage)
+        categorise()
+        return id
     }
+
+    // ---------- categories ----------
+
+    val categories: StateFlow<List<com.gtek.gtekreceipt.data.Category>> = repo.changes
+        .mapLatest { repo.categories() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Adds a category; returns its id (an existing one when the name is already taken). */
+    suspend fun addCategory(name: String): Long? = repo.findOrCreateCategory(name, create = true)
+
+    fun updateCategory(id: Long, name: String, color: Int) = viewModelScope.launch {
+        if (!repo.updateCategory(id, name, color)) message(UiMessage(R.string.msg_category_exists, name))
+    }
+
+    fun deleteCategory(id: Long) = viewModelScope.launch {
+        repo.deleteCategory(id)
+        categoryJob.refreshCount()
+        categorise()
+    }
+
+    /** The user's choice for one item: becomes the rule for that product. */
+    suspend fun setItemCategory(itemId: Long, categoryId: Long) {
+        repo.setItemCategory(itemId, categoryId)
+        categoryJob.refreshCount()
+    }
+
+    fun refreshCategoryCount() = viewModelScope.launch { categoryJob.refreshCount() }
 
     // ---------- gallery ----------
 
@@ -296,5 +350,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 findingQr.value = false
             }
         }
+    }
+
+    init {
+        categoryJob.onInvalidKey = { p -> message(UiMessage(R.string.msg_ai_invalid_key, p.title)) }
+        // Sort anything left uncategorised from earlier (e.g. no internet last time).
+        categorise()
     }
 }

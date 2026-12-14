@@ -145,6 +145,47 @@
     <string name="report_empty_title">Nothing to report</string>
     <string name="report_empty_body">There are no receipts in this period. Try another date filter.</string>
     <string name="unknown_payment">Not stated</string>
+    <string name="ai_title">AI providers</string>
+    <string name="ai_explain">Used to sort receipt items into categories. They are tried in this order; a provider without a key is skipped. Paid ones are only used when the ones above fail. Keys are stored encrypted on this phone only.</string>
+    <string name="ai_row_body">Gemini, Groq, DeepSeek, Claude, OpenAI keys</string>
+    <string name="ai_free">Free</string>
+    <string name="ai_paid">Paid</string>
+    <string name="ai_images">Images</string>
+    <string name="ai_key">API key</string>
+    <string name="ai_model">Model (optional)</string>
+    <string name="ai_model_auto">chosen automatically</string>
+    <string name="ai_get_key">Get a key at %1$s</string>
+    <string name="ai_usage">%1$d requests this month</string>
+    <string name="ai_test_ok">Works: %1$s put the test item in “%2$s”.</string>
+    <string name="action_test">Test</string>
+    <string name="msg_ai_invalid_key">%1$s refused the API key. Check it in AI providers.</string>
+    <string name="msg_categorise_failed">Categorising failed.</string>
+    <string name="msg_category_exists">A category called “%1$s” already exists.</string>
+    <string name="categories_title">Categories</string>
+    <string name="categories_row_body">Shared by all ledgers. Rename, add or delete.</string>
+    <string name="categories_explain">Categories are shared by all ledgers. The AI uses these and adds new ones when nothing fits. Tap one to rename it, change its colour or delete it.</string>
+    <string name="cat_running">Categorising items…</string>
+    <string name="cat_last_provider">Last used: %1$s</string>
+    <string name="cat_no_keys">No AI key yet. Add a free Gemini key to sort items automatically.</string>
+    <string name="cat_failed">All AI providers failed last time. The app will try again later.</string>
+    <string name="action_categorise_now">Categorise now</string>
+    <string name="action_add_key">Add a key</string>
+    <string name="action_new_category">New category</string>
+    <string name="action_delete_category">Delete category</string>
+    <string name="new_category_title">New category</string>
+    <string name="edit_category_title">Edit category</string>
+    <string name="pick_category_title">Category</string>
+    <string name="pick_category_rule">Your choice is remembered for this product in every receipt.</string>
+    <string name="no_category">No category</string>
+    <string name="report_categories">By category</string>
+    <plurals name="cat_uncategorised">
+        <item quantity="one">%d item without a category</item>
+        <item quantity="other">%d items without a category</item>
+    </plurals>
+    <plurals name="delete_category_body">
+        <item quantity="one">%d item will be left without a category and sorted again by the AI.</item>
+        <item quantity="other">%d items will be left without a category and sorted again by the AI.</item>
+    </plurals>
     <plurals name="report_unverified">
         <item quantity="one">%d receipt is not verified: its items don\'t add up to its total.</item>
         <item quantity="other">%d receipts are not verified: their items don\'t add up to their totals.</item>
@@ -183,6 +224,7 @@
         <item>#</item>
         <item>Code</item>
         <item>Item</item>
+        <item>Category</item>
         <item>Qty</item>
         <item>Unit</item>
         <item>Unit price</item>
@@ -196,6 +238,7 @@
         <item>#</item>
         <item>Code</item>
         <item>Item</item>
+        <item>Category</item>
         <item>Qty</item>
         <item>Unit</item>
         <item>Unit price</item>

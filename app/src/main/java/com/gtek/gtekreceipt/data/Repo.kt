@@ -2,6 +2,8 @@ package com.gtek.gtekreceipt.data
 
 import android.content.ContentValues
 import android.database.Cursor
+import com.gtek.gtekreceipt.ai.Categorize
+import com.gtek.gtekreceipt.ai.CatQuestion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -81,7 +83,7 @@ class Repo(private val db: Db) {
 
     suspend fun items(receiptId: Long): List<ReceiptItem> = io {
         db.readableDatabase.rawQuery(
-            "SELECT id, receipt_id, position, name, code, quantity, unit, unit_price, total_cents " +
+            "SELECT id, receipt_id, position, name, code, quantity, unit, unit_price, total_cents, category_id " +
                 "FROM receipt_items WHERE receipt_id = ? ORDER BY position",
             arrayOf(receiptId.toString())
         ).use { c ->
@@ -89,7 +91,7 @@ class Repo(private val db: Db) {
                 ReceiptItem(
                     id = it.getLong(0), receiptId = it.getLong(1), position = it.getInt(2),
                     name = it.str(3), code = it.str(4), quantity = it.dbl(5), unit = it.str(6),
-                    unitPrice = it.dbl(7), totalCents = it.lng(8),
+                    unitPrice = it.dbl(7), totalCents = it.lng(8), categoryId = it.lng(9),
                 )
             }
         }
@@ -100,7 +102,7 @@ class Repo(private val db: Db) {
         val (where, args) = rangeWhere(ledgerId, from, to)
         val w = where.replace("ledger_id", "r.ledger_id").replace("issued_at", "r.issued_at")
         db.readableDatabase.rawQuery(
-            "SELECT i.id, i.receipt_id, i.position, i.name, i.code, i.quantity, i.unit, i.unit_price, i.total_cents " +
+            "SELECT i.id, i.receipt_id, i.position, i.name, i.code, i.quantity, i.unit, i.unit_price, i.total_cents, i.category_id " +
                 "FROM receipt_items i JOIN receipts r ON r.id = i.receipt_id WHERE $w ORDER BY i.receipt_id, i.position",
             args
         ).use { c ->
@@ -108,7 +110,7 @@ class Repo(private val db: Db) {
                 ReceiptItem(
                     id = it.getLong(0), receiptId = it.getLong(1), position = it.getInt(2),
                     name = it.str(3), code = it.str(4), quantity = it.dbl(5), unit = it.str(6),
-                    unitPrice = it.dbl(7), totalCents = it.lng(8),
+                    unitPrice = it.dbl(7), totalCents = it.lng(8), categoryId = it.lng(9),
                 )
             }
         }
@@ -169,6 +171,17 @@ class Repo(private val db: Db) {
                     put("unit", item.unit)
                     put("unit_price", item.unitPrice)
                     put("total_cents", item.totalCents)
+                    item.name?.let { n ->
+                        val key = Categorize.productKey(n)
+                        put("product_key", key)
+                        // Already known product: use its remembered category straight away.
+                        w.rawQuery("SELECT category_id, provider FROM product_categories WHERE product_key = ?", arrayOf(key)).use { c ->
+                            if (c.moveToFirst()) {
+                                put("category_id", c.getLong(0))
+                                put("category_provider", if (c.isNull(1)) null else c.getString(1))
+                            }
+                        }
+                    }
                 })
             }
             w.setTransactionSuccessful()
@@ -183,6 +196,147 @@ class Repo(private val db: Db) {
     suspend fun deleteReceipt(id: Long) = io {
         db.writableDatabase.delete("receipts", "id = ?", arrayOf(id.toString()))
         changed()
+    }
+
+    // ---------- Categories ----------
+
+    /** All categories with how many items and how much money they hold (all ledgers). */
+    suspend fun categories(): List<Category> = io {
+        db.readableDatabase.rawQuery(
+            """
+            SELECT c.id, c.name, c.color, COUNT(i.id), COALESCE(SUM(i.total_cents), 0)
+            FROM categories c LEFT JOIN receipt_items i ON i.category_id = c.id
+            GROUP BY c.id ORDER BY c.name COLLATE NOCASE
+            """.trimIndent(), null
+        ).use { c -> c.map { Category(it.getLong(0), it.getString(1), it.getInt(2), it.getInt(3), it.getLong(4)) } }
+    }
+
+    /**
+     * Returns the id of the category with this name, creating it when [create] is true.
+     * Names are matched without case or accents ("laticinios" finds "Laticínios").
+     */
+    suspend fun findOrCreateCategory(name: String, create: Boolean): Long? = io {
+        val clean = Categorize.cleanName(name) ?: return@io null
+        val fold = Categorize.fold(clean)
+        val existing = db.readableDatabase.rawQuery("SELECT id, name FROM categories", null).use { c ->
+            c.map { it.getLong(0) to it.getString(1) }
+        }.firstOrNull { Categorize.fold(it.second) == fold }?.first
+        if (existing != null || !create) return@io existing
+        val count = db.readableDatabase.rawQuery("SELECT COUNT(*) FROM categories", null)
+            .use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+        val id = db.writableDatabase.insertOrThrow("categories", null, ContentValues().apply {
+            put("name", clean)
+            put("color", Db.CATEGORY_COLORS[count % Db.CATEGORY_COLORS.size])
+            put("created_at", System.currentTimeMillis())
+        })
+        changed()
+        id
+    }
+
+    /** Renames / recolours. Returns false when another category already has that name. */
+    suspend fun updateCategory(id: Long, name: String, color: Int): Boolean = io {
+        val clean = Categorize.cleanName(name) ?: return@io false
+        val fold = Categorize.fold(clean)
+        val clash = db.readableDatabase.rawQuery("SELECT id, name FROM categories WHERE id <> ?", arrayOf(id.toString()))
+            .use { c -> c.map { it.getString(1) } }.any { Categorize.fold(it) == fold }
+        if (clash) return@io false
+        db.writableDatabase.update("categories", ContentValues().apply {
+            put("name", clean)
+            put("color", color)
+        }, "id = ?", arrayOf(id.toString()))
+        changed()
+        true
+    }
+
+    /** Deletes a category. Its items become uncategorised and their products are forgotten, so they get sorted again. */
+    suspend fun deleteCategory(id: Long) = io {
+        db.writableDatabase.delete("categories", "id = ?", arrayOf(id.toString()))
+        changed()
+    }
+
+    /** Gives every uncategorised item whose product is already remembered its category. */
+    suspend fun applyRemembered(): Int = io {
+        val w = db.writableDatabase
+        w.execSQL(
+            """
+            UPDATE receipt_items SET
+                category_id = (SELECT pc.category_id FROM product_categories pc WHERE pc.product_key = receipt_items.product_key),
+                category_provider = (SELECT pc.provider FROM product_categories pc WHERE pc.product_key = receipt_items.product_key)
+            WHERE category_id IS NULL AND product_key IN (SELECT product_key FROM product_categories)
+            """.trimIndent()
+        )
+        val n = w.compileStatement("SELECT changes()").simpleQueryForLong().toInt()
+        if (n > 0) changed()
+        n
+    }
+
+    /** Products (one per key) that still have uncategorised items, as questions for the AI. Key by question id. */
+    suspend fun pendingProducts(): List<Pair<String, CatQuestion>> = io {
+        db.readableDatabase.rawQuery(
+            "SELECT product_key, MIN(name) FROM receipt_items WHERE category_id IS NULL AND product_key IS NOT NULL GROUP BY product_key",
+            null
+        ).use { c ->
+            var n = 0
+            c.map { n++; it.getString(0) to CatQuestion(n, it.getString(1)) }
+        }
+    }
+
+    suspend fun uncategorisedCount(): Int = io {
+        db.readableDatabase.rawQuery("SELECT COUNT(*) FROM receipt_items WHERE category_id IS NULL", null)
+            .use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+    }
+
+    /**
+     * Remembers [categoryId] for a product and applies it.
+     * From the AI ([fromUser] false): only fills items that have no category, and never overrides a user's choice.
+     * From the user: becomes the rule and changes every item of that product.
+     */
+    suspend fun rememberCategory(productKey: String, categoryId: Long, fromUser: Boolean, provider: String?) = io {
+        val w = db.writableDatabase
+        w.beginTransaction()
+        try {
+            val existingSource = w.rawQuery("SELECT source FROM product_categories WHERE product_key = ?", arrayOf(productKey))
+                .use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            if (fromUser || existingSource != "user") {
+                w.insertWithOnConflict("product_categories", null, ContentValues().apply {
+                    put("product_key", productKey)
+                    put("category_id", categoryId)
+                    put("source", if (fromUser) "user" else "ai")
+                    put("provider", provider)
+                    put("updated_at", System.currentTimeMillis())
+                }, android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            if (fromUser) {
+                w.execSQL(
+                    "UPDATE receipt_items SET category_id = ?, category_provider = NULL WHERE product_key = ?",
+                    arrayOf<Any>(categoryId, productKey),
+                )
+            } else if (existingSource != "user") {
+                w.execSQL(
+                    "UPDATE receipt_items SET category_id = ?, category_provider = ? WHERE product_key = ? AND category_id IS NULL",
+                    arrayOf<Any?>(categoryId, provider, productKey),
+                )
+            }
+            w.setTransactionSuccessful()
+        } finally {
+            w.endTransaction()
+        }
+        changed()
+    }
+
+    /** The user changes one item's category: it becomes the rule for that product everywhere. */
+    suspend fun setItemCategory(itemId: Long, categoryId: Long) {
+        val key: String = io {
+            db.readableDatabase.rawQuery("SELECT product_key, name FROM receipt_items WHERE id = ?", arrayOf(itemId.toString()))
+                .use { c ->
+                    if (!c.moveToFirst()) null
+                    else c.str(0) ?: c.str(1)?.let { Categorize.productKey(it) }
+                }
+        } ?: return
+        io {
+            db.writableDatabase.execSQL("UPDATE receipt_items SET product_key = ? WHERE id = ? AND product_key IS NULL", arrayOf<Any>(key, itemId))
+        }
+        rememberCategory(key, categoryId, fromUser = true, provider = null)
     }
 
     // ---------- helpers ----------

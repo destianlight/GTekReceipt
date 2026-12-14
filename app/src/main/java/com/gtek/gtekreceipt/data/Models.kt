@@ -67,6 +67,17 @@ data class ReceiptItem(
     val unit: String? = null,
     val unitPrice: Double? = null,
     val totalCents: Long? = null,
+    /** Null = not categorised yet. */
+    val categoryId: Long? = null,
+)
+
+/** A spending category (shared by all ledgers, names in Portuguese). */
+data class Category(
+    val id: Long,
+    val name: String,
+    val color: Int,
+    val itemCount: Int = 0,
+    val totalCents: Long = 0,
 )
 
 data class Summary(val count: Int, val totalCents: Long)

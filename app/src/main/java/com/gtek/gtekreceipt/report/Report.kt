@@ -31,6 +31,8 @@ data class Report(
     val stores: List<GroupTotal>,
     val payments: List<GroupTotal>,
     val topItems: List<ItemTotal>,
+    /** Spending by item category ([GroupTotal.count] = items). Name null = not categorised yet. */
+    val categories: List<GroupTotal> = emptyList(),
 ) {
     val isEmpty get() = count == 0
 }
@@ -48,6 +50,7 @@ object ReportBuilder {
         days: Pair<LocalDate, LocalDate>?,
         today: LocalDate = LocalDate.now(Br.ZONE),
         topItemCount: Int = 10,
+        categoryNames: Map<Long, String> = emptyMap(),
     ): Report {
         val total = receipts.sumOf { it.totalCents ?: 0L }
         val count = receipts.size
@@ -107,6 +110,10 @@ object ReportBuilder {
             stores = stores,
             payments = payments,
             topItems = topItems,
+            categories = items
+                .groupBy { it.categoryId?.let { id -> categoryNames[id] } }
+                .map { (name, list) -> GroupTotal(name, null, list.size, list.sumOf { it.totalCents ?: 0L }) }
+                .sortedByDescending { it.totalCents },
         )
     }
 

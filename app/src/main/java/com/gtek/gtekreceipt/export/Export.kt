@@ -20,9 +20,9 @@ data class ExportLabels(
     val sheetSummary: String,
     /** 17 headers, in the order of [Export.receiptColumns]. */
     val receiptCols: List<String>,
-    /** 10 headers, in the order of [Export.itemColumns]. */
+    /** 11 headers, in the order of [Export.itemColumns]. */
     val itemCols: List<String>,
-    /** 15 headers, in the order of [Export.csvColumns]. */
+    /** 16 headers, in the order of [Export.csvColumns]. */
     val csvCols: List<String>,
     /** Summary sheet row labels: ledger, period, receipts, total, exported at. */
     val summaryRows: List<String>,
@@ -41,6 +41,8 @@ data class ExportData(
     /** Items by receipt id. */
     val items: Map<Long, List<ReceiptItem>>,
     val exportedAt: Long = System.currentTimeMillis(),
+    /** Category names by id. */
+    val categoryNames: Map<Long, String> = emptyMap(),
 )
 
 /**
@@ -50,8 +52,8 @@ data class ExportData(
  */
 object Export {
     const val receiptColumns = 17
-    const val itemColumns = 10
-    const val csvColumns = 15
+    const val itemColumns = 11
+    const val csvColumns = 16
 
     // ---------------- CSV ----------------
 
@@ -73,11 +75,12 @@ object Export {
             )
             val items = d.items[r.id].orEmpty()
             if (items.isEmpty()) {
-                row(common + listOf(null, null, null, null, null, null, null) + tail)
+                row(common + listOf(null, null, null, null, null, null, null, null) + tail)
             } else for (it in items) {
                 row(
                     common + listOf(
-                        it.position.toString(), it.code, it.name, brNumber(it.quantity), it.unit,
+                        it.position.toString(), it.code, it.name, it.categoryId?.let { c -> d.categoryNames[c] },
+                        brNumber(it.quantity), it.unit,
                         brNumber(it.unitPrice), brMoney(it.totalCents),
                     ) + tail
                 )
@@ -141,7 +144,8 @@ object Export {
             d.items[r.id].orEmpty().map { it ->
                 listOf(
                     t(r.displayId), date(r.issuedAt), t(r.storeName ?: l.unknownStore), int(it.position), t(it.code),
-                    t(it.name), it.quantity?.let { q -> Num(q, S_QTY) } ?: Empty, t(it.unit),
+                    t(it.name), t(it.categoryId?.let { c -> d.categoryNames[c] }),
+                    it.quantity?.let { q -> Num(q, S_QTY) } ?: Empty, t(it.unit),
                     it.unitPrice?.let { p -> Num(p, S_PRICE) } ?: Empty, money(it.totalCents),
                 )
             }
@@ -160,7 +164,7 @@ object Export {
                 widths = listOf(11, 17, 34, 20, 40, 7, 12, 11, 12, 28, 12, 14, 16, 48, 10, 7, 10),
             ),
             sheetName(l.sheetItems) to sheetXml(
-                l.itemCols, itemRows, widths = listOf(11, 17, 30, 5, 10, 44, 9, 6, 12, 12),
+                l.itemCols, itemRows, widths = listOf(11, 17, 30, 5, 10, 44, 16, 9, 6, 12, 12),
             ),
             sheetName(l.sheetSummary) to sheetXml(null, summary, widths = listOf(22, 40), firstBold = true),
         )

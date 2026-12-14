@@ -1,6 +1,9 @@
 package com.gtek.gtekreceipt.data
 
+import android.content.ContentValues
 import android.content.Context
+import com.gtek.gtekreceipt.ai.Categorize
+import com.gtek.gtekreceipt.ai.SEED_CATEGORIES
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
@@ -76,13 +79,71 @@ class Db(context: Context) : SQLiteOpenHelper(context, "gtekreceipt.db", null, V
             """.trimIndent()
         )
         db.execSQL("CREATE INDEX idx_items_receipt ON receipt_items(receipt_id)")
+        upgradeTo2(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // No upgrades yet.
+        if (oldVersion < 2) upgradeTo2(db)
+    }
+
+    /** Version 2: categories (shared by all ledgers), the remembered category per product, and each item's category. */
+    private fun upgradeTo2(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE categories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                color INTEGER NOT NULL,
+                created_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE UNIQUE INDEX idx_categories_name ON categories(name COLLATE NOCASE)")
+        db.execSQL(
+            """
+            CREATE TABLE product_categories (
+                product_key TEXT PRIMARY KEY,
+                category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+                source TEXT NOT NULL,
+                provider TEXT,
+                updated_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("ALTER TABLE receipt_items ADD COLUMN category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL")
+        db.execSQL("ALTER TABLE receipt_items ADD COLUMN product_key TEXT")
+        db.execSQL("ALTER TABLE receipt_items ADD COLUMN category_provider TEXT")
+        db.execSQL("CREATE INDEX idx_items_key ON receipt_items(product_key)")
+        db.execSQL("CREATE INDEX idx_items_category ON receipt_items(category_id)")
+
+        val now = System.currentTimeMillis()
+        SEED_CATEGORIES.forEachIndexed { i, name ->
+            db.insert("categories", null, ContentValues().apply {
+                put("name", name)
+                put("color", CATEGORY_COLORS[i % CATEGORY_COLORS.size])
+                put("created_at", now + i)
+            })
+        }
+
+        // Product keys for items saved before version 2.
+        db.rawQuery("SELECT id, name FROM receipt_items WHERE name IS NOT NULL", null).use { c ->
+            while (c.moveToNext()) {
+                db.execSQL(
+                    "UPDATE receipt_items SET product_key = ? WHERE id = ?",
+                    arrayOf<Any>(Categorize.productKey(c.getString(1)), c.getLong(0)),
+                )
+            }
+        }
     }
 
     companion object {
-        const val VERSION = 1
+        const val VERSION = 2
+
+        /** Category colours (ARGB), used in turn for new categories. */
+        val CATEGORY_COLORS = listOf(
+            0xFF2FD39A, 0xFF6EA8FF, 0xFFAED581, 0xFFFF8A65, 0xFFFFC83D, 0xFFB0BEC5,
+            0xFF4DD0E1, 0xFFB388FF, 0xFFFFAB91, 0xFFFF6B9A, 0xFF81C784, 0xFF90A4AE,
+            0xFFF06292, 0xFF9575CD, 0xFF4FC3F7, 0xFFDCE775,
+        ).map { it.toInt() }
     }
 }

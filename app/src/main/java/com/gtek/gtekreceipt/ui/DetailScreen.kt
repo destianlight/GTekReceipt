@@ -42,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +53,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import com.gtek.gtekreceipt.R
 import com.gtek.gtekreceipt.data.Receipt
 import com.gtek.gtekreceipt.data.ReceiptItem
@@ -66,10 +69,16 @@ fun DetailScreen(vm: AppViewModel, receiptId: Long, justSaved: Boolean) {
     var ledgerName by remember { mutableStateOf<String?>(null) }
     var loaded by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf<ReceiptItem?>(null) }
     val clipboard = LocalClipboardManager.current
     val locale = appLocale()
+    val scope = rememberCoroutineScope()
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val catById = remember(categories) { categories.associateBy { it.id } }
+    // Reload when anything changes, e.g. the AI finished categorising this receipt's items.
+    val changes by vm.changes.collectAsStateWithLifecycle()
 
-    LaunchedEffect(receiptId) {
+    LaunchedEffect(receiptId, changes) {
         val r = vm.receipt(receiptId)
         receipt = r
         items = vm.items(receiptId)
@@ -178,7 +187,7 @@ fun DetailScreen(vm: AppViewModel, receiptId: Long, justSaved: Boolean) {
                     }
                     items.forEachIndexed { i, item ->
                         if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        ItemRow(item)
+                        ItemRow(item, item.categoryId?.let { catById[it] }, onCategory = { picking = item })
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(top = 4.dp))
                     if (r.subtotalCents != null) InfoRow(stringResource(R.string.label_subtotal), Br.money(r.subtotalCents))
@@ -241,6 +250,23 @@ fun DetailScreen(vm: AppViewModel, receiptId: Long, justSaved: Boolean) {
         }
     }
 
+    picking?.let { item ->
+        CategoryPickerSheet(
+            itemName = item.name ?: "",
+            currentId = item.categoryId,
+            categories = categories,
+            onDismiss = { picking = null },
+            onPick = { id ->
+                picking = null
+                scope.launch { vm.setItemCategory(item.id, id) }
+            },
+            onCreate = { name ->
+                picking = null
+                scope.launch { vm.addCategory(name)?.let { vm.setItemCategory(item.id, it) } }
+            },
+        )
+    }
+
     val r = receipt
     if (confirmDelete && r != null) {
         AlertDialog(
@@ -288,7 +314,7 @@ private fun TrustPanel(r: Receipt, items: List<ReceiptItem>) {
 }
 
 @Composable
-private fun ItemRow(item: ReceiptItem) {
+private fun ItemRow(item: ReceiptItem, category: com.gtek.gtekreceipt.data.Category?, onCategory: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.Top) {
         Box(
             Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest),
@@ -307,6 +333,8 @@ private fun ItemRow(item: ReceiptItem) {
                 parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(Modifier.height(6.dp))
+            CategoryChip(category, onClick = onCategory)
         }
         Spacer(Modifier.width(8.dp))
         Text(Br.money(item.totalCents), style = MaterialTheme.typography.bodyMedium.merge(MoneyStyle))

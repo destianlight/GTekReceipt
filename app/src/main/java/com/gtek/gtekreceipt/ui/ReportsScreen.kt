@@ -84,6 +84,8 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun ReportsScreen(vm: AppViewModel) {
     val state by vm.report.collectAsStateWithLifecycle()
+    val cats by vm.categories.collectAsStateWithLifecycle()
+    val categoryColors = remember(cats) { cats.associate { it.name to it.color } }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showExport by remember { mutableStateOf(false) }
@@ -176,6 +178,18 @@ fun ReportsScreen(vm: AppViewModel) {
                 item { ReportSummary(report, period) }
                 if (report.unverifiedCount > 0) item { UnverifiedNote(report.unverifiedCount) }
                 item { ChartPanel(report) }
+                if (report.categories.isNotEmpty()) {
+                    item {
+                        val colors = categoryColors
+                        GroupPanel(
+                            stringResource(R.string.report_categories), report.categories,
+                            unknown = stringResource(R.string.no_category),
+                            color = Brand.Mint,
+                            countPlural = R.plurals.items_count,
+                            colorFor = { g -> g.name?.let { n -> colors[n] }?.let { Color(it) } ?: Color(0xFF5B6B85) },
+                        )
+                    }
+                }
                 item {
                     GroupPanel(
                         stringResource(R.string.report_stores), report.stores.take(8),
@@ -394,7 +408,14 @@ private fun BarChart(buckets: List<Bucket>, selected: Int, onSelect: (Int) -> Un
 }
 
 @Composable
-private fun GroupPanel(title: String, groups: List<GroupTotal>, unknown: String, color: Color) {
+private fun GroupPanel(
+    title: String,
+    groups: List<GroupTotal>,
+    unknown: String,
+    color: Color,
+    countPlural: Int = R.plurals.receipts_count,
+    colorFor: (GroupTotal) -> Color = { color },
+) {
     val res = LocalContext.current.resources
     val max = (groups.maxOfOrNull { it.totalCents } ?: 0L).coerceAtLeast(1L)
     Panel(Modifier.padding(horizontal = 16.dp)) {
@@ -407,7 +428,7 @@ private fun GroupPanel(title: String, groups: List<GroupTotal>, unknown: String,
                     Column(Modifier.weight(1f)) {
                         Text(g.name ?: unknown, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            res.getQuantityString(R.plurals.receipts_count, g.count, g.count),
+                            res.getQuantityString(countPlural, g.count, g.count),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -418,7 +439,7 @@ private fun GroupPanel(title: String, groups: List<GroupTotal>, unknown: String,
                 Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
                     Box(
                         Modifier.fillMaxHeight().fillMaxWidth((g.totalCents.toFloat() / max).coerceIn(0.02f, 1f))
-                            .clip(RoundedCornerShape(50)).background(color),
+                            .clip(RoundedCornerShape(50)).background(colorFor(g)),
                     )
                 }
             }
