@@ -115,6 +115,40 @@
     <string name="unknown_store">Unknown store</string>
     <string name="unnamed_item">Item</string>
     <string name="welcome_body">Scan the QR code on your receipts and keep them in ledgers. Start by creating your first ledger, for example “Home”.</string>
+    <string name="reports_title">Reports</string>
+    <string name="action_export">Export</string>
+    <string name="action_share">Share</string>
+    <string name="action_save_to_phone">Save to phone</string>
+    <string name="export_title">Export to a spreadsheet</string>
+    <string name="export_subtitle">%1$s · %2$s</string>
+    <string name="export_xlsx">Excel (.xlsx)</string>
+    <string name="export_xlsx_body">Receipts, Items and Summary sheets, with real dates and R$ amounts.</string>
+    <string name="export_csv">CSV</string>
+    <string name="export_csv_body">One row per item. Opens in Excel and Google Sheets.</string>
+    <string name="export_sheet_receipts">Receipts</string>
+    <string name="export_sheet_items">Items</string>
+    <string name="export_sheet_summary">Summary</string>
+    <string name="yes">Yes</string>
+    <string name="no">No</string>
+    <string name="msg_saved">Saved</string>
+    <string name="msg_export_failed">Export failed.</string>
+    <string name="report_average">Average receipt</string>
+    <string name="report_items">Items</string>
+    <string name="report_discounts">Discounts</string>
+    <string name="report_taxes">Taxes (approx.)</string>
+    <string name="report_by_day">Spending by day</string>
+    <string name="report_by_month">Spending by month</string>
+    <string name="report_stores">By store</string>
+    <string name="report_payments">By payment</string>
+    <string name="report_top_items">Top items</string>
+    <string name="report_item_detail">Qty %1$s · on %2$d receipt(s)</string>
+    <string name="report_empty_title">Nothing to report</string>
+    <string name="report_empty_body">There are no receipts in this period. Try another date filter.</string>
+    <string name="unknown_payment">Not stated</string>
+    <plurals name="report_unverified">
+        <item quantity="one">%d receipt is not verified: its items don\'t add up to its total.</item>
+        <item quantity="other">%d receipts are not verified: their items don\'t add up to their totals.</item>
+    </plurals>
     <plurals name="receipts_count">
         <item quantity="one">%d receipt</item>
         <item quantity="other">%d receipts</item>
@@ -123,4 +157,59 @@
         <item quantity="one">%d item</item>
         <item quantity="other">%d items</item>
     </plurals>
+    <string-array name="export_receipt_cols">
+        <item>App ID</item>
+        <item>Date</item>
+        <item>Store</item>
+        <item>CNPJ</item>
+        <item>Address</item>
+        <item>Items</item>
+        <item>Subtotal</item>
+        <item>Discount</item>
+        <item>Total</item>
+        <item>Payment</item>
+        <item>Taxes (approx.)</item>
+        <item>Status</item>
+        <item>Source</item>
+        <item>Access key</item>
+        <item>Number</item>
+        <item>Series</item>
+        <item>Date estimated</item>
+    </string-array>
+    <string-array name="export_item_cols">
+        <item>App ID</item>
+        <item>Date</item>
+        <item>Store</item>
+        <item>#</item>
+        <item>Code</item>
+        <item>Item</item>
+        <item>Qty</item>
+        <item>Unit</item>
+        <item>Unit price</item>
+        <item>Total</item>
+    </string-array>
+    <string-array name="export_csv_cols">
+        <item>App ID</item>
+        <item>Date</item>
+        <item>Store</item>
+        <item>CNPJ</item>
+        <item>#</item>
+        <item>Code</item>
+        <item>Item</item>
+        <item>Qty</item>
+        <item>Unit</item>
+        <item>Unit price</item>
+        <item>Item total</item>
+        <item>Receipt total</item>
+        <item>Payment</item>
+        <item>Status</item>
+        <item>Access key</item>
+    </string-array>
+    <string-array name="export_summary_rows">
+        <item>Ledger</item>
+        <item>Period</item>
+        <item>Receipts</item>
+        <item>Total</item>
+        <item>Exported</item>
+    </string-array>
 </resources>

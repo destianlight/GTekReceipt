@@ -19,7 +19,24 @@ Rio de Janeiro (RJ) only for now.
 - Receipt detail: store, CNPJ, address, items, subtotal/discount/total, payment, taxes, access key (copy), delete.
 - English and Portuguese (Brazil): follows the phone, or choose in Settings.
 
-Next: **Build 2** = reports and export (.xlsx + CSV). Later: AI reading of receipt photos, manual entry.
+## Build 2
+
+- **Reports** (chart icon at the top of the receipts screen), per ledger, with the same date filters:
+  total, receipts, average receipt, items, discounts, taxes; spending by day (ranges up to ~2 months) or by month
+  (tap a bar to see its value); by store; by payment; top 10 items. Warns about receipts that aren't verified.
+- **Export** (download icon on Reports) for the chosen ledger and period, then **Share** or **Save to phone**:
+  - **Excel (.xlsx)**: sheets Receipts, Items and Summary. Real dates, R$ number formats, frozen header row, filters.
+  - **CSV**: one row per item, Brazilian Excel style (`;` separator, `,` decimals, UTF-8 with BOM).
+  - File name: `GTek-Recibo <ledger> <from>_<to>.xlsx`.
+- Fix: allows plain `http://` SEFAZ QR links (e.g. `http://www4.fazenda.rj.gov.br/...`) for `*.gov.br` only.
+
+Later: AI reading of receipt photos, manual entry.
+
+## Delivering code as a zip
+
+The repo's "Apply zip" workflow strips a zip's single top-level folder. Zips are therefore always wrapped in one folder
+(`GTekReceipt/app/...`). A zip whose only top-level entry is `app/` would land in the wrong place. Apply-zip can't delete
+files or add `.github/workflows` files (paste those by hand).
 
 ## Code map
 
@@ -28,6 +45,8 @@ Next: **Build 2** = reports and export (.xlsx + CSV). Later: AI reading of recei
 | `nfce/` | `QrCheck` (QR → access key, state, problems), `QrFinder` (ML Kit + ZXing on images), `BrowserFetch` (WebView), `RjParser` (RJ page → data) |
 | `data/` | SQLite database (`Db`), `Repo`, models. Receipt fields are optional so any source fits (NFC-e QR, AI scan, manual). |
 | `ui/` | Compose screens, `AppViewModel`, theme |
+| `report/` | Report totals and chart buckets (pure Kotlin) |
+| `export/` | .xlsx writer (no library, plain zip + XML) and CSV writer (pure Kotlin) |
 | `util/Format.kt` | R$ money, Brasília dates, date filter presets |
 
 Dates are grouped and shown in Brasília time (America/Sao_Paulo). Money is stored in cents.

@@ -114,6 +114,40 @@
     <string name="unknown_store">Loja desconhecida</string>
     <string name="unnamed_item">Item</string>
     <string name="welcome_body">Escaneie o QR code dos seus recibos e guarde-os em livros. Comece criando seu primeiro livro, por exemplo “Casa”.</string>
+    <string name="reports_title">Relatórios</string>
+    <string name="action_export">Exportar</string>
+    <string name="action_share">Compartilhar</string>
+    <string name="action_save_to_phone">Salvar no celular</string>
+    <string name="export_title">Exportar para planilha</string>
+    <string name="export_subtitle">%1$s · %2$s</string>
+    <string name="export_xlsx">Excel (.xlsx)</string>
+    <string name="export_xlsx_body">Abas Recibos, Itens e Resumo, com datas e valores em R$ de verdade.</string>
+    <string name="export_csv">CSV</string>
+    <string name="export_csv_body">Uma linha por item. Abre no Excel e no Google Planilhas.</string>
+    <string name="export_sheet_receipts">Recibos</string>
+    <string name="export_sheet_items">Itens</string>
+    <string name="export_sheet_summary">Resumo</string>
+    <string name="yes">Sim</string>
+    <string name="no">Não</string>
+    <string name="msg_saved">Salvo</string>
+    <string name="msg_export_failed">Falha ao exportar.</string>
+    <string name="report_average">Média por recibo</string>
+    <string name="report_items">Itens</string>
+    <string name="report_discounts">Descontos</string>
+    <string name="report_taxes">Tributos (aprox.)</string>
+    <string name="report_by_day">Gastos por dia</string>
+    <string name="report_by_month">Gastos por mês</string>
+    <string name="report_stores">Por loja</string>
+    <string name="report_payments">Por pagamento</string>
+    <string name="report_top_items">Itens que mais pesaram</string>
+    <string name="report_item_detail">Qtd. %1$s · em %2$d recibo(s)</string>
+    <string name="report_empty_title">Nada para mostrar</string>
+    <string name="report_empty_body">Não há recibos neste período. Tente outro filtro de data.</string>
+    <string name="unknown_payment">Não informado</string>
+    <plurals name="report_unverified">
+        <item quantity="one">%d recibo não está verificado: os itens não somam o total.</item>
+        <item quantity="other">%d recibos não estão verificados: os itens não somam o total.</item>
+    </plurals>
     <plurals name="receipts_count">
         <item quantity="one">%d recibo</item>
         <item quantity="other">%d recibos</item>
@@ -122,4 +156,59 @@
         <item quantity="one">%d item</item>
         <item quantity="other">%d itens</item>
     </plurals>
+    <string-array name="export_receipt_cols">
+        <item>ID no app</item>
+        <item>Data</item>
+        <item>Loja</item>
+        <item>CNPJ</item>
+        <item>Endereço</item>
+        <item>Itens</item>
+        <item>Valor total</item>
+        <item>Desconto</item>
+        <item>Total</item>
+        <item>Pagamento</item>
+        <item>Tributos (aprox.)</item>
+        <item>Situação</item>
+        <item>Origem</item>
+        <item>Chave de acesso</item>
+        <item>Número</item>
+        <item>Série</item>
+        <item>Data estimada</item>
+    </string-array>
+    <string-array name="export_item_cols">
+        <item>ID no app</item>
+        <item>Data</item>
+        <item>Loja</item>
+        <item>Nº</item>
+        <item>Código</item>
+        <item>Item</item>
+        <item>Qtd.</item>
+        <item>Unid.</item>
+        <item>Valor unit.</item>
+        <item>Total</item>
+    </string-array>
+    <string-array name="export_csv_cols">
+        <item>ID no app</item>
+        <item>Data</item>
+        <item>Loja</item>
+        <item>CNPJ</item>
+        <item>Nº</item>
+        <item>Código</item>
+        <item>Item</item>
+        <item>Qtd.</item>
+        <item>Unid.</item>
+        <item>Valor unit.</item>
+        <item>Total do item</item>
+        <item>Total do recibo</item>
+        <item>Pagamento</item>
+        <item>Situação</item>
+        <item>Chave de acesso</item>
+    </string-array>
+    <string-array name="export_summary_rows">
+        <item>Livro</item>
+        <item>Período</item>
+        <item>Recibos</item>
+        <item>Total</item>
+        <item>Exportado em</item>
+    </string-array>
 </resources>

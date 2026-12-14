@@ -20,6 +20,13 @@ import com.gtek.gtekreceipt.nfce.QrCheck
 import com.gtek.gtekreceipt.nfce.QrFinder
 import com.gtek.gtekreceipt.nfce.StepError
 import com.gtek.gtekreceipt.util.DateFilter
+import com.gtek.gtekreceipt.util.Br
+import com.gtek.gtekreceipt.export.Export
+import com.gtek.gtekreceipt.export.ExportData
+import com.gtek.gtekreceipt.export.ExportLabels
+import com.gtek.gtekreceipt.report.Report
+import com.gtek.gtekreceipt.report.ReportBuilder
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -39,6 +46,7 @@ sealed interface Screen {
     data object Scanner : Screen
     data class Reading(val qrText: String) : Screen
     data class Detail(val receiptId: Long, val justSaved: Boolean = false) : Screen
+    data object Reports : Screen
     data object Ledgers : Screen
     data object Settings : Screen
 }
@@ -54,6 +62,18 @@ data class HomeState(
     val receipts: List<Receipt> = emptyList(),
     val summary: Summary = Summary(0, 0),
 )
+
+data class ReportState(
+    val loaded: Boolean = false,
+    val ledger: Ledger? = null,
+    val filter: DateFilter = DateFilter(),
+    val report: Report? = null,
+)
+
+enum class ExportFormat(val ext: String, val mime: String) {
+    XLSX("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+    CSV("csv", "text/csv"),
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppViewModel(application: Application) : AndroidViewModel(application) {
@@ -89,6 +109,70 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, HomeState())
+
+    private val reportFilter = MutableStateFlow(DateFilter())
+
+    val report: StateFlow<ReportState> = combine(repo.changes, currentId, reportFilter) { _, id, f -> id to f }
+        .mapLatest { (id, f) ->
+            val ledger = repo.ledgers().let { all -> all.firstOrNull { it.id == id } ?: all.firstOrNull() }
+                ?: return@mapLatest ReportState(loaded = true, filter = f)
+            val (from, to) = f.epochRange()
+            val receipts = repo.receipts(ledger.id, from, to)
+            val items = repo.itemsInRange(ledger.id, from, to)
+            ReportState(true, ledger, f, withContext(Dispatchers.Default) { ReportBuilder.build(receipts, items, f.days()) })
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReportState())
+
+    fun setReportFilter(f: DateFilter) {
+        reportFilter.value = f
+    }
+
+    /**
+     * Writes the current ledger's receipts for [filter] to a file in the app's cache (exports/).
+     * [labels] and [periodLabel] come from the screen so they are in the app's language.
+     */
+    suspend fun export(format: ExportFormat, filter: DateFilter, labels: ExportLabels, periodLabel: String): File {
+        val ledger = report.value.ledger ?: home.value.current ?: throw IllegalStateException("No ledger")
+        val (from, to) = filter.epochRange()
+        val receipts = repo.receipts(ledger.id, from, to).sortedBy { it.issuedAt }
+        val items = repo.itemsInRange(ledger.id, from, to).groupBy { it.receiptId }
+        return withContext(Dispatchers.IO) {
+            val dir = File(app.cacheDir, "exports").apply { mkdirs() }
+            dir.listFiles()?.forEach { it.delete() }
+            val file = File(dir, exportFileName(ledger.name, filter, format))
+            val data = ExportData(ledger.name, periodLabel, receipts, items)
+            file.outputStream().buffered().use { out ->
+                when (format) {
+                    ExportFormat.XLSX -> Export.xlsx(out, data, labels)
+                    ExportFormat.CSV -> Export.csv(out, data, labels)
+                }
+            }
+            file
+        }
+    }
+
+    /** Copies an exported file to where the user chose to save it. */
+    fun saveExport(file: File, target: Uri) = viewModelScope.launch {
+        try {
+            withContext(Dispatchers.IO) {
+                app.contentResolver.openOutputStream(target)?.use { out -> file.inputStream().use { it.copyTo(out) } }
+                    ?: throw java.io.IOException("Could not open the chosen file for writing")
+            }
+            message(UiMessage(R.string.msg_saved))
+        } catch (t: Throwable) {
+            message(UiMessage(R.string.msg_export_failed, details = StepError("Save export", t).full()))
+        }
+    }
+
+    /** e.g. "GTek-Recibo Casa 2026-12-01 a 2026-12-31.xlsx" (letters, digits, spaces, . _ - only). */
+    private fun exportFileName(ledger: String, f: DateFilter, format: ExportFormat): String {
+        val safe = ledger.filter { it.isLetterOrDigit() || it == ' ' || it == '-' || it == '_' }.trim().ifEmpty { "Ledger" }
+        val days = f.days()
+        val period = if (days == null) java.time.LocalDate.now(Br.ZONE).toString()
+        else if (days.first == days.second) days.first.toString()
+        else "${days.first}_${days.second}"
+        return "GTek-Recibo $safe $period.${format.ext}"
+    }
 
     // ---------- navigation ----------
 

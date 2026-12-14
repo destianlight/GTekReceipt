@@ -95,6 +95,25 @@ class Repo(private val db: Db) {
         }
     }
 
+    /** All items of the receipts in a ledger and date range (same range rules as [receipts]). */
+    suspend fun itemsInRange(ledgerId: Long, from: Long?, to: Long?): List<ReceiptItem> = io {
+        val (where, args) = rangeWhere(ledgerId, from, to)
+        val w = where.replace("ledger_id", "r.ledger_id").replace("issued_at", "r.issued_at")
+        db.readableDatabase.rawQuery(
+            "SELECT i.id, i.receipt_id, i.position, i.name, i.code, i.quantity, i.unit, i.unit_price, i.total_cents " +
+                "FROM receipt_items i JOIN receipts r ON r.id = i.receipt_id WHERE $w ORDER BY i.receipt_id, i.position",
+            args
+        ).use { c ->
+            c.map {
+                ReceiptItem(
+                    id = it.getLong(0), receiptId = it.getLong(1), position = it.getInt(2),
+                    name = it.str(3), code = it.str(4), quantity = it.dbl(5), unit = it.str(6),
+                    unitPrice = it.dbl(7), totalCents = it.lng(8),
+                )
+            }
+        }
+    }
+
     /** An already-saved receipt with this access key, in any ledger, with that ledger's name. */
     suspend fun findByAccessKey(key: String): Pair<Receipt, String>? = io {
         db.readableDatabase.rawQuery(

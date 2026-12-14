@@ -70,6 +70,7 @@ fun AppRoot(vm: AppViewModel) {
                 Screen.Scanner -> ScannerScreen(vm)
                 is Screen.Reading -> ReadingScreen(vm, s.qrText)
                 is Screen.Detail -> DetailScreen(vm, s.receiptId, s.justSaved)
+                Screen.Reports -> ReportsScreen(vm)
                 Screen.Ledgers -> LedgersScreen(vm)
                 Screen.Settings -> SettingsScreen(vm)
             }
