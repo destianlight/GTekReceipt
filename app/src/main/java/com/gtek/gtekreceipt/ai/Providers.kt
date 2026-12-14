@@ -33,13 +33,16 @@ sealed class AiFailure(message: String, val provider: Provider) : Exception(mess
     class BadReply(p: Provider, detail: String) : AiFailure("${p.title}: unexpected reply. $detail", p)
 }
 
+/** A provider's text reply and the tokens it reported (null when the provider didn't say). */
+data class AiText(val text: String, val tokensIn: Int?, val tokensOut: Int?)
+
 /** Plain HTTPS calls to each provider. Blocking: call from Dispatchers.IO. */
 object AiClient {
 
     private const val TIMEOUT_MS = 45_000
 
     /** Sends one system + user message and returns the model's text reply. */
-    fun complete(p: Provider, key: String, model: String, system: String, user: String): String = when (p) {
+    fun complete(p: Provider, key: String, model: String, system: String, user: String): AiText = when (p) {
         Provider.GEMINI -> {
             val body = mapOf(
                 "systemInstruction" to mapOf("parts" to listOf(mapOf("text" to system))),
@@ -52,7 +55,9 @@ object AiClient {
             )
             val parts = root.arr("candidates")?.firstOrNull().obj("content").arr("parts")
                 ?: throw AiFailure.BadReply(p, "No candidates (the request may have been blocked).")
-            parts.mapNotNull { it.str("text") }.joinToString("").ifEmpty { throw AiFailure.BadReply(p, "Empty answer") }
+            val text = parts.mapNotNull { it.str("text") }.joinToString("").ifEmpty { throw AiFailure.BadReply(p, "Empty answer") }
+            val usage = root.obj("usageMetadata")
+            AiText(text, usage.num("promptTokenCount")?.toInt(), usage.num("candidatesTokenCount")?.toInt())
         }
         Provider.CLAUDE -> {
             val body = mapOf(
@@ -65,8 +70,10 @@ object AiClient {
                 p, "https://api.anthropic.com/v1/messages",
                 mapOf("x-api-key" to key, "anthropic-version" to "2023-06-01"), Json.write(body),
             )
-            root.arr("content")?.filter { it.str("type") == "text" }?.mapNotNull { it.str("text") }?.joinToString("")
+            val text = root.arr("content")?.filter { it.str("type") == "text" }?.mapNotNull { it.str("text") }?.joinToString("")
                 ?.ifEmpty { null } ?: throw AiFailure.BadReply(p, "Empty answer")
+            val usage = root.obj("usage")
+            AiText(text, usage.num("input_tokens")?.toInt(), usage.num("output_tokens")?.toInt())
         }
         else -> {
             // OpenAI-style chat completions: OpenRouter, Groq, DeepSeek, OpenAI.
@@ -84,8 +91,10 @@ object AiClient {
             // OpenRouter's optional app identification.
             if (p == Provider.OPENROUTER) headers["X-Title"] = "GTek-Recibo"
             val root = post(p, baseUrl(p) + "/chat/completions", headers, Json.write(body))
-            root.arr("choices")?.firstOrNull().obj("message").str("content")?.ifEmpty { null }
+            val text = root.arr("choices")?.firstOrNull().obj("message").str("content")?.ifEmpty { null }
                 ?: throw AiFailure.BadReply(p, "Empty answer")
+            val usage = root.obj("usage")
+            AiText(text, usage.num("prompt_tokens")?.toInt(), usage.num("completion_tokens")?.toInt())
         }
     }
 

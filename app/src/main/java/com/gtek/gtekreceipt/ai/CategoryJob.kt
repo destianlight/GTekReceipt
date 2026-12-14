@@ -16,13 +16,16 @@ data class CategoryStatus(
     val lastError: String? = null,
     val noKeys: Boolean = false,
     val lastProvider: Provider? = null,
+    /** Products being sorted in this run, and how many are done (for "8 de 23"). */
+    val total: Int = 0,
+    val done: Int = 0,
 )
 
 /**
  * Sorts uncategorised items: first from the products the app already remembers, then by asking the AI
  * chain about the rest (a batch of product names per request). Runs one at a time.
  */
-class CategoryJob(private val repo: Repo, private val prefs: AiPrefs) {
+class CategoryJob(private val repo: Repo, private val newChain: () -> AiChain) {
     private val mutex = Mutex()
     private val _status = MutableStateFlow(CategoryStatus())
     val status: StateFlow<CategoryStatus> = _status
@@ -37,13 +40,14 @@ class CategoryJob(private val repo: Repo, private val prefs: AiPrefs) {
     suspend fun run() {
         if (mutex.isLocked) return
         mutex.withLock {
-            _status.value = _status.value.copy(running = true, lastError = null, noKeys = false)
+            _status.value = _status.value.copy(running = true, lastError = null, noKeys = false, total = 0, done = 0)
             try {
                 repo.applyRemembered()
                 val pending = repo.pendingProducts()
                 val keyById = pending.associate { it.second.id to it.first }
+                _status.value = _status.value.copy(total = pending.size, done = 0)
                 val warned = mutableSetOf<Provider>()
-                val chain = AiChain(prefs).apply {
+                val chain = newChain().apply {
                     onFailure = { f -> if (f is AiFailure.InvalidKey && warned.add(f.provider)) onInvalidKey(f.provider) }
                 }
                 // Item batches; then one more request only if some categories still have no group.
@@ -76,7 +80,10 @@ class CategoryJob(private val repo: Repo, private val prefs: AiPrefs) {
                         val catId = repo.findOrCreateCategory(catName, create = false) ?: continue
                         assignGroup(catId, groupName, allowNewGroup)
                     }
-                    _status.value = _status.value.copy(lastProvider = answer.provider)
+                    _status.value = _status.value.copy(
+                        lastProvider = answer.provider,
+                        done = (_status.value.done + batch.size).coerceAtMost(_status.value.total),
+                    )
                 }
             } finally {
                 _status.value = _status.value.copy(running = false, uncategorised = repo.uncategorisedCount())

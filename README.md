@@ -58,7 +58,30 @@ Rio de Janeiro (RJ) only for now.
 - Reports: **donut chart by group** (total in the middle, up to 6 slices + "Rest", legend with %). Tap a slice or row
   to filter "By category" to that group; tap again to clear.
 - Categories screen is organised by group. Export: Group column next to Category.
-- **Database version 3, no migration yet**: an older database is wiped and recreated on first start (development only).
+- (Build 4 used database version 3, which is now the baseline.)
+
+## Build 5: chat, drill-downs, AI busy indicators, AI log
+
+- **Data is kept from now on.** Database version 4 upgrades version 3 in place (adds the AI log, chat history and two
+  read-only views). Schema SQL lives in `data/Schema.kt`; each future version adds a list there and a step in `Db.onUpgrade`.
+  The 3 → 4 upgrade was tested on a SQLite copy with data.
+- **Chat ("Pergunte", sparkle icon on Home)**, per ledger, history kept (Conversations / New conversation):
+  1. The AI writes one read-only SQL SELECT over two views (`recibos`, `itens`: Brasília dates, R$ values) from the schema
+     only; no receipts are sent.
+  2. The phone checks it (`SqlGuard`: one SELECT/WITH, no PRAGMA/ATTACH/writes) and runs it on a separate read-only
+     connection where `recibos`/`itens` are temp views limited to the ledger (max 200 rows). One fix attempt on errors.
+  3. The AI gets the small result and writes the answer + follow-up suggestions.
+  Answers are shown as number, table, bars, line or donut (drawn from the query result, never from AI numbers), or as a
+  button that opens an existing list. "How I got this", "See receipts", voice input (Android speech).
+- **Drill-down everywhere in Reports**: category, "No category", group (from the donut), store, payment, top product →
+  items or receipts list for the same period (own date filter, sort by recent/highest, combine identical products,
+  change an item's category, price-over-time line for a product, tap to open the receipt).
+- **AI busy indicators**: strip under the Home top bar ("Categorizando produtos: 8 de 23…" with progress, no key, AI
+  unavailable → tap to retry), pulsing "Categorizando…" chip on items, "values may change" note on Reports and lists.
+- **AI log + counters**: every AI call (categorise, chat, test) logged with provider, model, task, ✔/✖, time, tokens and
+  error; filters, details, copy, share, clear; optional request/answer texts. Keeps 30 days / 1,000 entries.
+  Provider cards show calls today / this month / total, ✔/✖ this month, tokens, last use, last error.
+  Red dot on Settings → AI providers when there were errors in the last 24 h.
 
 Later: AI reading of receipt photos, manual entry.
 
@@ -76,7 +99,7 @@ files or add `.github/workflows` files (paste those by hand).
 | `data/` | SQLite database (`Db`), `Repo`, models. Receipt fields are optional so any source fits (NFC-e QR, AI scan, manual). |
 | `ui/` | Compose screens, `AppViewModel`, theme |
 | `report/` | Report totals and chart buckets (pure Kotlin) |
-| `ai/` | Providers (plain HTTPS), fallback chain, prompt + reply rules, categoriser job, encrypted key storage |
+| `ai/` | Providers (plain HTTPS), fallback chain with logging, categorisation prompts, chat prompts + SQL guard, categoriser job, encrypted key storage |
 | `export/` | .xlsx writer (no library, plain zip + XML) and CSV writer (pure Kotlin) |
 | `util/Format.kt` | R$ money, Brasília dates, date filter presets |
 

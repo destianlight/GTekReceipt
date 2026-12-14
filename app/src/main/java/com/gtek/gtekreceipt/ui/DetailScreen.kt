@@ -77,6 +77,7 @@ fun DetailScreen(vm: AppViewModel, receiptId: Long, justSaved: Boolean) {
     val catById = remember(categories) { categories.associateBy { it.id } }
     // Reload when anything changes, e.g. the AI finished categorising this receipt's items.
     val changes by vm.changes.collectAsStateWithLifecycle()
+    val catStatus by vm.categoryStatus.collectAsStateWithLifecycle()
 
     LaunchedEffect(receiptId, changes) {
         val r = vm.receipt(receiptId)
@@ -187,7 +188,11 @@ fun DetailScreen(vm: AppViewModel, receiptId: Long, justSaved: Boolean) {
                     }
                     items.forEachIndexed { i, item ->
                         if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        ItemRow(item, item.categoryId?.let { catById[it] }, onCategory = { picking = item })
+                        ItemRow(
+                            item, item.categoryId?.let { catById[it] },
+                            sorting = item.categoryId == null && catStatus.running,
+                            onCategory = { picking = item },
+                        )
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(top = 4.dp))
                     if (r.subtotalCents != null) InfoRow(stringResource(R.string.label_subtotal), Br.money(r.subtotalCents))
@@ -314,7 +319,7 @@ private fun TrustPanel(r: Receipt, items: List<ReceiptItem>) {
 }
 
 @Composable
-private fun ItemRow(item: ReceiptItem, category: com.gtek.gtekreceipt.data.Category?, onCategory: () -> Unit) {
+private fun ItemRow(item: ReceiptItem, category: com.gtek.gtekreceipt.data.Category?, sorting: Boolean, onCategory: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.Top) {
         Box(
             Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest),
@@ -334,7 +339,7 @@ private fun ItemRow(item: ReceiptItem, category: com.gtek.gtekreceipt.data.Categ
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(6.dp))
-            CategoryChip(category, onClick = onCategory)
+            if (sorting) PendingCategoryChip() else CategoryChip(category, onClick = onCategory)
         }
         Spacer(Modifier.width(8.dp))
         Text(Br.money(item.totalCents), style = MaterialTheme.typography.bodyMedium.merge(MoneyStyle))

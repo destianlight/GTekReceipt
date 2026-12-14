@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
@@ -105,12 +106,16 @@ fun HomeScreen(vm: AppViewModel) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
+            Column {
             HomeTopBar(
                 ledger = current,
                 onSwitch = { showLedgerSheet = true },
+                onChat = { vm.go(Screen.Chat) },
                 onReports = { vm.go(Screen.Reports) },
                 onSettings = { vm.go(Screen.Settings) },
             )
+            AiStatusStrip(vm)
+            }
         },
         floatingActionButton = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -183,7 +188,7 @@ fun HomeScreen(vm: AppViewModel) {
 }
 
 @Composable
-private fun HomeTopBar(ledger: Ledger, onSwitch: () -> Unit, onReports: () -> Unit, onSettings: () -> Unit) {
+private fun HomeTopBar(ledger: Ledger, onSwitch: () -> Unit, onChat: () -> Unit, onReports: () -> Unit, onSettings: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -208,6 +213,7 @@ private fun HomeTopBar(ledger: Ledger, onSwitch: () -> Unit, onReports: () -> Un
             Icon(Icons.Rounded.ExpandMore, stringResource(R.string.action_switch_ledger))
         }
         Spacer(Modifier.weight(1f))
+        IconButton(onClick = onChat) { Icon(Icons.Rounded.AutoAwesome, stringResource(R.string.chat_title)) }
         IconButton(onClick = onReports) { Icon(Icons.Rounded.BarChart, stringResource(R.string.reports_title)) }
         IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, stringResource(R.string.settings_title)) }
     }
@@ -260,7 +266,7 @@ private fun DayHeader(day: LocalDate, list: List<Receipt>) {
 }
 
 @Composable
-private fun ReceiptRow(r: Receipt, onClick: () -> Unit) {
+fun ReceiptRow(r: Receipt, onClick: () -> Unit) {
     val locale = appLocale()
     val ctx = androidx.compose.ui.platform.LocalContext.current
     Surface(

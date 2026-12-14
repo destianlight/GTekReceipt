@@ -91,3 +91,84 @@ data class CategoryGroup(
 )
 
 data class Summary(val count: Int, val totalCents: Long)
+
+// ---------- Drill-down lists ----------
+
+enum class ItemKind { CATEGORY, GROUP, NO_GROUP, UNCATEGORISED, PRODUCT }
+
+/**
+ * Which items an items list shows. [id] = category or group id. [key] = product key
+ * (exact, or a part of the name when [like] is true, e.g. "FRANGO").
+ */
+data class ItemQuery(
+    val kind: ItemKind,
+    val title: String,
+    val id: Long? = null,
+    val key: String? = null,
+    val like: Boolean = false,
+)
+
+enum class ReceiptKind { STORE, PAYMENT, IDS }
+
+/**
+ * Which receipts a receipts list shows. STORE: by [cnpj] when known, else by store [value] (both null = unknown store).
+ * PAYMENT: by method [value] (null = not stated). IDS: exactly [ids].
+ */
+data class ReceiptQuery(
+    val kind: ReceiptKind,
+    val title: String,
+    val value: String? = null,
+    val cnpj: String? = null,
+    val ids: List<Long> = emptyList(),
+    /** Match [value] as a part of the name (from the chat), not exactly. */
+    val like: Boolean = false,
+)
+
+/** An item with the receipt facts a list needs. */
+data class ItemRow(val item: ReceiptItem, val receiptId: Long, val issuedAt: Long, val storeName: String?)
+
+// ---------- Chat ----------
+
+data class ChatMessage(
+    val id: Long,
+    val conversation: Long,
+    val at: Long,
+    /** "user" or "assistant" */
+    val role: String,
+    val text: String,
+    /** ChatPayload JSON for assistant messages. */
+    val payload: String?,
+)
+
+data class ConversationSummary(val id: Long, val firstQuestion: String, val at: Long, val messages: Int)
+
+// ---------- AI log ----------
+
+data class AiLogRow(
+    val id: Long,
+    val at: Long,
+    val provider: String,
+    val model: String?,
+    val task: String,
+    val detail: String?,
+    val ok: Boolean,
+    val ms: Long,
+    val tokensIn: Int?,
+    val tokensOut: Int?,
+    val error: String?,
+    val request: String?,
+    val response: String?,
+)
+
+data class ProviderStats(
+    val today: Int = 0,
+    val month: Int = 0,
+    val total: Int = 0,
+    val okMonth: Int = 0,
+    val failMonth: Int = 0,
+    val tokensMonth: Long = 0,
+    val lastAt: Long? = null,
+    val lastModel: String? = null,
+    val lastErrorAt: Long? = null,
+    val lastError: String? = null,
+)

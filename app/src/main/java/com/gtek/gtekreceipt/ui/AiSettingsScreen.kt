@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -37,6 +38,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -57,6 +60,8 @@ import com.gtek.gtekreceipt.R
 import com.gtek.gtekreceipt.ai.AiChain
 import com.gtek.gtekreceipt.ai.AiFailure
 import com.gtek.gtekreceipt.ai.Provider
+import com.gtek.gtekreceipt.data.ProviderStats
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -71,10 +76,19 @@ fun AiSettingsScreen(vm: AppViewModel) {
                 navigationIcon = {
                     IconButton(onClick = { vm.back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) }
                 },
+                actions = {
+                    TextButton(onClick = { vm.go(Screen.AiLog) }) {
+                        Icon(Icons.Rounded.Terminal, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.ai_log_title))
+                    }
+                },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
         },
     ) { padding ->
+        val stats by vm.aiStats.collectAsStateWithLifecycle()
+        var logTexts by remember { mutableStateOf(vm.aiPrefs.logTexts()) }
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -89,13 +103,24 @@ fun AiSettingsScreen(vm: AppViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp),
                 )
             }
-            items(Provider.entries, key = { it.name }) { p -> ProviderCard(vm, p) }
+            items(Provider.entries, key = { it.name }) { p -> ProviderCard(vm, p, stats[p.name]) }
+            item {
+                Panel {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.ai_log_texts), style = MaterialTheme.typography.titleSmall)
+                            Text(stringResource(R.string.ai_log_texts_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = logTexts, onCheckedChange = { logTexts = it; vm.aiPrefs.setLogTexts(it) })
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun ProviderCard(vm: AppViewModel, p: Provider) {
+private fun ProviderCard(vm: AppViewModel, p: Provider, st: ProviderStats?) {
     val prefs = vm.aiPrefs
     val scope = rememberCoroutineScope()
     var key by remember { mutableStateOf(prefs.key(p).orEmpty()) }
@@ -107,7 +132,6 @@ private fun ProviderCard(vm: AppViewModel, p: Provider) {
     val saved = remember(version) { prefs.key(p).orEmpty() to prefs.userModel(p).orEmpty() }
     val dirty = key.trim() != saved.first || model.trim() != saved.second
     val effective = remember(version) { prefs.effectiveModel(p) }
-    val usage = remember(version) { prefs.usage(p) }
     val okText = stringResource(R.string.ai_test_ok)
 
     fun save() {
@@ -159,9 +183,10 @@ private fun ProviderCard(vm: AppViewModel, p: Provider) {
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            stringResource(R.string.ai_get_key, p.keyPage) + " · " + stringResource(R.string.ai_usage, usage),
+            stringResource(R.string.ai_get_key, p.keyPage),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (st != null && st.total > 0) StatsBlock(st)
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = { save() }, enabled = dirty, modifier = Modifier.weight(1f)) {
@@ -174,7 +199,7 @@ private fun ProviderCard(vm: AppViewModel, p: Provider) {
                     result = null
                     scope.launch {
                         result = try {
-                            val (m, cat) = withContext(Dispatchers.IO) { AiChain(prefs).test(p, key.trim()) }
+                            val (m, cat) = withContext(Dispatchers.IO) { vm.newChain().test(p, key.trim()) }
                             true to okText.format(m, cat)
                         } catch (f: AiFailure) {
                             false to (f.message ?: f.javaClass.simpleName)
@@ -217,4 +242,57 @@ private fun Tag(text: String, color: Color) {
         text, style = MaterialTheme.typography.labelSmall, color = color,
         modifier = Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 3.dp),
     )
+}
+
+/** Calls today / month / total, successes and failures, tokens, last use and last error. */
+@Composable
+private fun StatsBlock(st: ProviderStats) {
+    val nf = remember { java.text.NumberFormat.getIntegerInstance(com.gtek.gtekreceipt.util.Br.LOCALE) }
+    Spacer(Modifier.height(10.dp))
+    Column(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(10.dp),
+    ) {
+        Row {
+            StatCell(stringResource(R.string.ai_stat_today), nf.format(st.today), Modifier.weight(1f))
+            StatCell(stringResource(R.string.ai_stat_month), nf.format(st.month), Modifier.weight(1f))
+            StatCell(stringResource(R.string.ai_stat_total), nf.format(st.total), Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "✔ ${nf.format(st.okMonth)}  ·  ✖ ${nf.format(st.failMonth)}  ·  " + stringResource(R.string.ai_stat_tokens, nf.format(st.tokensMonth)),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        st.lastAt?.let {
+            Text(
+                stringResource(R.string.ai_stat_last, ago(it)) + (st.lastModel?.let { m -> " · $m" } ?: ""),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (st.lastErrorAt != null && st.lastError != null) {
+            Text(
+                stringResource(R.string.ai_stat_last_error, ago(st.lastErrorAt)) + ": " + st.lastError.take(90),
+                style = MaterialTheme.typography.bodySmall, color = Brand.Danger, maxLines = 2,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatCell(label: String, value: String, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = MaterialTheme.typography.titleMedium.merge(MoneyStyle))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** "5 min", "2 h", "3 d" since a time. */
+@Composable
+private fun ago(at: Long): String {
+    val min = ((System.currentTimeMillis() - at) / 60_000).coerceAtLeast(0)
+    return when {
+        min < 1 -> stringResource(R.string.ago_now)
+        min < 60 -> stringResource(R.string.ago_min, min.toInt())
+        min < 60 * 24 -> stringResource(R.string.ago_hours, (min / 60).toInt())
+        else -> stringResource(R.string.ago_days, (min / 60 / 24).toInt())
+    }
 }

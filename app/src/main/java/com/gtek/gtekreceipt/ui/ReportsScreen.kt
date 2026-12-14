@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,6 +71,11 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gtek.gtekreceipt.R
 import com.gtek.gtekreceipt.export.ExportLabels
+import com.gtek.gtekreceipt.ai.Categorize
+import com.gtek.gtekreceipt.data.ItemKind
+import com.gtek.gtekreceipt.data.ItemQuery
+import com.gtek.gtekreceipt.data.ReceiptKind
+import com.gtek.gtekreceipt.data.ReceiptQuery
 import com.gtek.gtekreceipt.nfce.StepError
 import com.gtek.gtekreceipt.report.Bucket
 import com.gtek.gtekreceipt.report.Granularity
@@ -90,6 +96,10 @@ fun ReportsScreen(vm: AppViewModel) {
     val groupColors = remember(groupList) { groupList.associate { it.name to it.color } }
     // Group tapped on the donut (name, or NO_GROUP); filters the category list below it.
     var selectedGroup by remember { mutableStateOf<String?>(null) }
+    val noGroupTitle = stringResource(R.string.no_group)
+    val noCategoryTitle = stringResource(R.string.no_category)
+    val unknownStoreTitle = stringResource(R.string.unknown_store)
+    val unknownPaymentTitle = stringResource(R.string.unknown_payment)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showExport by remember { mutableStateOf(false) }
@@ -180,6 +190,7 @@ fun ReportsScreen(vm: AppViewModel) {
                 }
             } else {
                 item { ReportSummary(report, period) }
+                item { StillSortingNote(vm, Modifier.padding(horizontal = 20.dp)) }
                 if (report.unverifiedCount > 0) item { UnverifiedNote(report.unverifiedCount) }
                 item { ChartPanel(report) }
                 if (report.groups.isNotEmpty()) {
@@ -189,6 +200,11 @@ fun ReportsScreen(vm: AppViewModel) {
                             colorOf = { name -> name?.let { groupColors[it] }?.let { Color(it) } ?: Color(0xFF5B6B85) },
                             selected = selectedGroup,
                             onSelect = { selectedGroup = if (selectedGroup == it) null else it },
+                            onOpen = { key ->
+                                val q = if (key == NO_GROUP) ItemQuery(ItemKind.NO_GROUP, noGroupTitle)
+                                else ItemQuery(ItemKind.GROUP, key, id = groupList.firstOrNull { it.name == key }?.id)
+                                vm.go(Screen.Items(q, state.filter))
+                            },
                         )
                     }
                 }
@@ -205,6 +221,11 @@ fun ReportsScreen(vm: AppViewModel) {
                             color = Brand.Mint,
                             countPlural = R.plurals.items_count,
                             colorFor = { g -> g.name?.let { n -> colors[n] }?.let { Color(it) } ?: Color(0xFF5B6B85) },
+                            onClick = { g ->
+                                val q = if (g.name == null) ItemQuery(ItemKind.UNCATEGORISED, noCategoryTitle)
+                                else ItemQuery(ItemKind.CATEGORY, g.name, id = cats.firstOrNull { it.name == g.name }?.id)
+                                vm.go(Screen.Items(q, state.filter))
+                            },
                         )
                     }
                 }
@@ -213,6 +234,9 @@ fun ReportsScreen(vm: AppViewModel) {
                         stringResource(R.string.report_stores), report.stores.take(8),
                         unknown = stringResource(R.string.unknown_store),
                         color = Brand.Sky,
+                        onClick = { g ->
+                            vm.go(Screen.ReceiptList(ReceiptQuery(ReceiptKind.STORE, g.name ?: unknownStoreTitle, value = g.name, cnpj = g.detail), state.filter))
+                        },
                     )
                 }
                 item {
@@ -220,9 +244,18 @@ fun ReportsScreen(vm: AppViewModel) {
                         stringResource(R.string.report_payments), report.payments,
                         unknown = stringResource(R.string.unknown_payment),
                         color = Brand.Yellow,
+                        onClick = { g ->
+                            vm.go(Screen.ReceiptList(ReceiptQuery(ReceiptKind.PAYMENT, g.name ?: unknownPaymentTitle, value = g.name), state.filter))
+                        },
                     )
                 }
-                if (report.topItems.isNotEmpty()) item { TopItemsPanel(report.topItems) }
+                if (report.topItems.isNotEmpty()) {
+                    item {
+                        TopItemsPanel(report.topItems) { t ->
+                            vm.go(Screen.Items(ItemQuery(ItemKind.PRODUCT, t.name, key = Categorize.productKey(t.name)), state.filter))
+                        }
+                    }
+                }
             }
         }
     }
@@ -433,6 +466,7 @@ private fun GroupPanel(
     color: Color,
     countPlural: Int = R.plurals.receipts_count,
     colorFor: (GroupTotal) -> Color = { color },
+    onClick: ((GroupTotal) -> Unit)? = null,
 ) {
     val res = LocalContext.current.resources
     val max = (groups.maxOfOrNull { it.totalCents } ?: 0L).coerceAtLeast(1L)
@@ -441,7 +475,11 @@ private fun GroupPanel(
         Spacer(Modifier.height(8.dp))
         groups.forEachIndexed { i, g ->
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Column(Modifier.padding(vertical = 10.dp)) {
+            Column(
+                Modifier.clip(MaterialTheme.shapes.small)
+                    .then(if (onClick != null) Modifier.clickable { onClick(g) } else Modifier)
+                    .padding(vertical = 10.dp),
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(g.name ?: unknown, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -466,13 +504,16 @@ private fun GroupPanel(
 }
 
 @Composable
-private fun TopItemsPanel(items: List<ItemTotal>) {
+private fun TopItemsPanel(items: List<ItemTotal>, onClick: (ItemTotal) -> Unit) {
     Panel(Modifier.padding(horizontal = 16.dp)) {
         Text(stringResource(R.string.report_top_items), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         items.forEachIndexed { i, it ->
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { onClick(it) }.padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Box(
                     Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest),
                     contentAlignment = Alignment.Center,
@@ -542,6 +583,7 @@ private fun DonutPanel(
     colorOf: (String?) -> Color,
     selected: String?,
     onSelect: (String) -> Unit,
+    onOpen: (String) -> Unit,
 ) {
     val noGroup = stringResource(R.string.no_group)
     val rest = stringResource(R.string.donut_rest)
@@ -637,6 +679,9 @@ private fun DonutPanel(
             }
         }
         if (selected != null) {
+            FilledTonalButton(onClick = { onOpen(selected) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Text(stringResource(R.string.donut_open_items, sel?.label ?: ""))
+            }
             Text(
                 stringResource(R.string.donut_hint_clear), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, start = 8.dp),

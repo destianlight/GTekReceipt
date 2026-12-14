@@ -9,6 +9,20 @@ import androidx.lifecycle.viewModelScope
 import com.gtek.gtekreceipt.App
 import com.gtek.gtekreceipt.R
 import com.gtek.gtekreceipt.data.Ledger
+import com.gtek.gtekreceipt.data.ChatMessage
+import com.gtek.gtekreceipt.data.ConversationSummary
+import com.gtek.gtekreceipt.data.ItemQuery
+import com.gtek.gtekreceipt.data.ItemRow
+import com.gtek.gtekreceipt.data.ReceiptQuery
+import com.gtek.gtekreceipt.data.AiLogRow
+import com.gtek.gtekreceipt.data.ProviderStats
+import com.gtek.gtekreceipt.ai.AllProvidersFailed
+import com.gtek.gtekreceipt.ai.ChatPayload
+import com.gtek.gtekreceipt.ai.ChatPrompts
+import com.gtek.gtekreceipt.ai.ChatTurn
+import com.gtek.gtekreceipt.ai.SqlGuard
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.gtek.gtekreceipt.data.Receipt
 import com.gtek.gtekreceipt.data.ReceiptItem
 import com.gtek.gtekreceipt.data.ReceiptSource
@@ -49,6 +63,12 @@ sealed interface Screen {
     data object Reports : Screen
     data object Categories : Screen
     data object AiSettings : Screen
+    data object AiLog : Screen
+    data object Chat : Screen
+    /** Items list (category, group, product, uncategorised) for a period. */
+    data class Items(val query: ItemQuery, val filter: DateFilter) : Screen
+    /** Receipts list (store, payment, or a set of receipts) for a period. */
+    data class ReceiptList(val query: ReceiptQuery, val filter: DateFilter) : Screen
     data object Ledgers : Screen
     data object Settings : Screen
 }
@@ -72,6 +92,15 @@ data class ReportState(
     val report: Report? = null,
 )
 
+/** What the chat is doing while it answers. */
+enum class ChatStep { THINKING, QUERYING, WRITING }
+
+data class ChatState(
+    val ledgerId: Long? = null,
+    val conversation: Long = 1,
+    val messages: List<ChatMessage> = emptyList(),
+)
+
 enum class ExportFormat(val ext: String, val mime: String) {
     XLSX("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
     CSV("csv", "text/csv"),
@@ -84,6 +113,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val prefs = app.prefs
     val aiPrefs = app.aiPrefs
     private val categoryJob = app.categoryJob
+
+    /** A provider chain that writes to the AI log. */
+    fun newChain() = app.newChain()
 
     /** Ticks whenever the database changes. */
     val changes = repo.changes
@@ -235,6 +267,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun selectLedger(id: Long) {
         prefs.currentLedgerId = id
         currentId.value = id
+        chatConversation.value = null
     }
 
     fun createLedger(name: String, color: Int) = viewModelScope.launch {
@@ -380,7 +413,165 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // ---------- drill-down lists ----------
+
+    suspend fun itemRows(q: ItemQuery, f: DateFilter): List<ItemRow> {
+        val ledger = home.value.current ?: return emptyList()
+        val (from, to) = f.epochRange()
+        return repo.itemRows(ledger.id, from, to, q)
+    }
+
+    suspend fun receiptsWhere(q: ReceiptQuery, f: DateFilter): List<Receipt> {
+        val ledger = home.value.current ?: return emptyList()
+        val (from, to) = f.epochRange()
+        return repo.receiptsWhere(ledger.id, from, to, q)
+    }
+
+    // ---------- AI log and counters ----------
+
+    val aiStats: StateFlow<Map<String, ProviderStats>> = repo.logChanges
+        .mapLatest {
+            val zone = java.time.ZoneId.systemDefault()
+            val today = java.time.LocalDate.now(zone)
+            repo.providerStats(
+                today.atStartOfDay(zone).toInstant().toEpochMilli(),
+                today.withDayOfMonth(1).atStartOfDay(zone).toInstant().toEpochMilli(),
+            )
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** AI errors in the last 24 hours (red dot in Settings). */
+    val recentAiErrors: StateFlow<Int> = repo.logChanges
+        .mapLatest { repo.errorsSince(System.currentTimeMillis() - 24L * 3600 * 1000) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    val logChanges = repo.logChanges
+
+    suspend fun aiLog(errorsOnly: Boolean, provider: String?): List<AiLogRow> = repo.aiLog(errorsOnly, provider)
+
+    fun clearAiLog() = viewModelScope.launch { repo.clearAiLog() }
+
+    // ---------- chat ----------
+
+    /** Null while idle. */
+    val chatStep = MutableStateFlow<ChatStep?>(null)
+
+    /** Null = the ledger's latest conversation. */
+    private val chatConversation = MutableStateFlow<Long?>(null)
+
+    val chat: StateFlow<ChatState> = combine(
+        repo.chatChanges,
+        home.map { it.current?.id }.distinctUntilChanged(),
+        chatConversation,
+    ) { _, ledgerId, conv -> ledgerId to conv }
+        .mapLatest { (ledgerId, conv) ->
+            if (ledgerId == null) return@mapLatest ChatState()
+            val c = conv ?: repo.latestConversation(ledgerId)
+            ChatState(ledgerId, c, repo.chatMessages(ledgerId, c))
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ChatState())
+
+    suspend fun conversations(): List<ConversationSummary> =
+        home.value.current?.let { repo.conversations(it.id) } ?: emptyList()
+
+    /** Starts a new conversation (unless the current one is still empty). */
+    fun newConversation() = viewModelScope.launch {
+        val st = chat.value
+        val ledgerId = st.ledgerId ?: return@launch
+        if (st.messages.isEmpty()) return@launch
+        chatConversation.value = repo.latestConversation(ledgerId) + 1
+    }
+
+    fun openConversation(id: Long) {
+        chatConversation.value = id
+    }
+
+    fun deleteConversation(id: Long) = viewModelScope.launch {
+        val ledgerId = chat.value.ledgerId ?: return@launch
+        repo.deleteConversation(ledgerId, id)
+        chatConversation.value = null
+    }
+
+    /** Asks the chat: plan (SQL) → run on the phone → words. Every step goes down the provider chain. */
+    fun askChat(question: String) {
+        val q = question.trim()
+        if (q.isEmpty() || chatStep.value != null) return
+        val st = chat.value
+        val ledgerId = st.ledgerId ?: home.value.current?.id ?: return
+        val conv = st.conversation
+        chatStep.value = ChatStep.THINKING
+        viewModelScope.launch {
+            try {
+                val earlier = repo.chatMessages(ledgerId, conv)
+                repo.addChatMessage(ledgerId, conv, "user", q, null)
+                chatConversation.value = conv
+                val history = earlier.zipWithNext()
+                    .filter { (a, b) -> a.role == "user" && b.role == "assistant" }
+                    .map { (a, b) -> ChatTurn(a.text, b.text) }
+                val payload = try {
+                    withContext(Dispatchers.IO) { answerChat(ledgerId, q, history) }
+                } catch (e: AllProvidersFailed) {
+                    ChatPayload(e.message ?: "", error = if (e.noKeys) "no_keys" else "ai_failed")
+                } catch (e: Exception) {
+                    ChatPayload(StepError("Chat", e).full(), error = "failed")
+                }
+                repo.addChatMessage(ledgerId, conv, "assistant", payload.text, payload.toJson())
+            } finally {
+                chatStep.value = null
+            }
+        }
+    }
+
+    private suspend fun answerChat(ledgerId: Long, q: String, history: List<ChatTurn>): ChatPayload {
+        val chain = app.newChain()
+        val cats = repo.categories()
+        val groups = repo.groups()
+        val byGroup = LinkedHashMap<String, List<String>>()
+        groups.forEach { g -> byGroup[g.name] = cats.filter { it.groupId == g.id }.map { it.name } }
+        cats.filter { c -> c.groupId == null || groups.none { it.id == c.groupId } }.map { it.name }
+            .takeIf { it.isNotEmpty() }?.let { byGroup["(sem grupo)"] = it }
+        val today = java.time.LocalDate.now(Br.ZONE).toString()
+
+        var plan = chain.ask("chat", "plano", ChatPrompts.SYSTEM_PLAN, ChatPrompts.planMessage(q, today, byGroup, history)) {
+            ChatPrompts.parsePlan(it)
+        }.value
+        val firstSql = plan.sql ?: return ChatPayload(plan.direct.orEmpty())
+
+        chatStep.value = ChatStep.QUERYING
+        val result = try {
+            repo.runChatQuery(ledgerId, SqlGuard.check(firstSql))
+        } catch (e: Exception) {
+            // One chance to fix the query.
+            chatStep.value = ChatStep.THINKING
+            plan = chain.ask(
+                "chat", "corrigir", ChatPrompts.SYSTEM_PLAN,
+                ChatPrompts.planMessage(q, today, byGroup, history, firstSql, e.message ?: e.javaClass.simpleName),
+            ) { ChatPrompts.parsePlan(it) }.value
+            val fixedSql = plan.sql ?: return ChatPayload(plan.direct.orEmpty())
+            chatStep.value = ChatStep.QUERYING
+            try {
+                repo.runChatQuery(ledgerId, SqlGuard.check(fixedSql))
+            } catch (e2: Exception) {
+                return ChatPayload("SQL: $fixedSql\n\n${e2.message}", how = plan.how, error = "query")
+            }
+        }
+        val truncated = result.rows.size > SqlGuard.MAX_ROWS
+        val rows = result.rows.take(SqlGuard.MAX_ROWS)
+
+        chatStep.value = ChatStep.WRITING
+        val words = chain.ask(
+            "chat", "resposta", ChatPrompts.SYSTEM_WORDS,
+            ChatPrompts.wordsMessage(q, plan, result.copy(rows = rows), history),
+        ) { ChatPrompts.parseWords(it) }.value
+        return ChatPayload(
+            text = words.text, display = plan.display, columns = result.columns, rows = rows,
+            labelColumn = plan.labelColumn, valueColumn = plan.valueColumn, open = plan.open, how = plan.how,
+            suggestions = words.suggestions, truncated = truncated,
+        )
+    }
+
     init {
+        viewModelScope.launch { repo.pruneAiLog() }
         categoryJob.onInvalidKey = { p -> message(UiMessage(R.string.msg_ai_invalid_key, p.title)) }
         // Sort anything left uncategorised from earlier (e.g. no internet last time).
         categorise()

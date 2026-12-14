@@ -191,6 +191,62 @@
     <string name="group_hint_new">Leave empty and the AI chooses the group.</string>
     <string name="group_hint_edit">If you choose the group, the AI won\'t change it.</string>
     <string name="msg_group_exists">A group called “%1$s” already exists.</string>
+    <string name="ago_now">just now</string>
+    <string name="ago_min">%1$d min ago</string>
+    <string name="ago_hours">%1$d h ago</string>
+    <string name="ago_days">%1$d d ago</string>
+    <string name="ai_log_title">Log</string>
+    <string name="ai_log_clear">Clear log</string>
+    <string name="ai_log_clear_body">Delete every entry in the AI log? Counters start again from zero.</string>
+    <string name="ai_log_empty_title">No AI calls yet</string>
+    <string name="ai_log_empty_body">Every request to an AI provider shows up here, with errors.</string>
+    <string name="ai_log_errors">Errors only</string>
+    <string name="ai_log_texts">Save texts in the log</string>
+    <string name="ai_log_texts_body">Also keep what was sent and answered (for finding problems). Keys are never saved.</string>
+    <string name="ai_row_errors">%1$d AI errors in the last 24 h</string>
+    <string name="ai_stat_today">today</string>
+    <string name="ai_stat_month">this month</string>
+    <string name="ai_stat_total">total</string>
+    <string name="ai_stat_tokens">%1$s tokens this month</string>
+    <string name="ai_stat_last">Last used %1$s</string>
+    <string name="ai_stat_last_error">Last error %1$s</string>
+    <string name="busy_categorising_n">Categorising products: %1$d of %2$d…</string>
+    <string name="busy_no_key">Items are waiting for a category. Add an AI key.</string>
+    <string name="busy_failed">AI unavailable. Tap to try again.</string>
+    <string name="busy_values_may_change">Still categorising: values may change.</string>
+    <string name="chip_categorising">Categorising…</string>
+    <string name="chat_title">Ask</string>
+    <string name="chat_empty_title">Ask about your spending</string>
+    <string name="chat_empty_body">Answers come from the receipts in this ledger, calculated on your phone.</string>
+    <string name="chat_placeholder">Ask something…</string>
+    <string name="chat_send">Send</string>
+    <string name="chat_mic">Speak</string>
+    <string name="chat_no_speech">Voice input isn\'t available on this phone.</string>
+    <string name="chat_new">New conversation</string>
+    <string name="chat_history">Conversations</string>
+    <string name="chat_history_empty">No conversations yet.</string>
+    <string name="chat_step_thinking">Understanding the question…</string>
+    <string name="chat_step_querying">Looking through your data…</string>
+    <string name="chat_step_writing">Writing the answer…</string>
+    <string name="chat_how">How I got this: %1$s</string>
+    <string name="chat_open">Open %1$s</string>
+    <string name="chat_see_receipts">See receipts (%1$d)</string>
+    <string name="chat_receipts_title">Receipts from the answer</string>
+    <string name="chat_show_all">Show all %1$d rows</string>
+    <string name="chat_show_less">Show less</string>
+    <string name="chat_truncated">Only the first 200 rows are shown.</string>
+    <string name="chat_err_no_keys">No AI key yet. Add one to use the chat.</string>
+    <string name="chat_err_ai">All AI providers failed. Try again in a moment.</string>
+    <string name="chat_err_query">I couldn\'t work that out from your data. Try asking another way.</string>
+    <string name="chat_err_other">Something went wrong.</string>
+    <string name="donut_open_items">See %1$s items</string>
+    <string name="drill_combine">Combine</string>
+    <string name="drill_times">%1$d×</string>
+    <string name="drill_empty_title">Nothing in this period</string>
+    <string name="drill_empty_body">Try another date filter.</string>
+    <string name="drill_price_history">Unit price over time</string>
+    <string name="sort_recent">Recent</string>
+    <string name="sort_amount">Highest</string>
     <plurals name="cat_uncategorised">
         <item quantity="one">%d item without a category</item>
         <item quantity="other">%d items without a category</item>
@@ -262,6 +318,14 @@
         <item>Payment</item>
         <item>Status</item>
         <item>Access key</item>
+    </string-array>
+    <string-array name="chat_suggestions">
+        <item>How much did I spend this month?</item>
+        <item>Spending by group this month</item>
+        <item>Which store did I spend most at?</item>
+        <item>Top 10 products this year</item>
+        <item>How did the price of meat change?</item>
+        <item>Spending per month this year</item>
     </string-array>
     <string-array name="export_summary_rows">
         <item>Ledger</item>

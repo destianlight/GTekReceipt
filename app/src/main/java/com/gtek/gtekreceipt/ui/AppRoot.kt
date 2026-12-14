@@ -73,6 +73,10 @@ fun AppRoot(vm: AppViewModel) {
                 Screen.Reports -> ReportsScreen(vm)
                 Screen.Categories -> CategoriesScreen(vm)
                 Screen.AiSettings -> AiSettingsScreen(vm)
+                Screen.AiLog -> AiLogScreen(vm)
+                Screen.Chat -> ChatScreen(vm)
+                is Screen.Items -> ItemsScreen(vm, s.query, s.filter)
+                is Screen.ReceiptList -> ReceiptListScreen(vm, s.query, s.filter)
                 Screen.Ledgers -> LedgersScreen(vm)
                 Screen.Settings -> SettingsScreen(vm)
             }

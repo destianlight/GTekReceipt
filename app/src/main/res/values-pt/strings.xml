@@ -190,6 +190,62 @@
     <string name="group_hint_new">Deixe vazio e a IA escolhe o grupo.</string>
     <string name="group_hint_edit">Se você escolher o grupo, a IA não muda mais.</string>
     <string name="msg_group_exists">Já existe um grupo chamado “%1$s”.</string>
+    <string name="ago_now">agora</string>
+    <string name="ago_min">há %1$d min</string>
+    <string name="ago_hours">há %1$d h</string>
+    <string name="ago_days">há %1$d d</string>
+    <string name="ai_log_title">Registro</string>
+    <string name="ai_log_clear">Limpar registro</string>
+    <string name="ai_log_clear_body">Apagar todas as entradas do registro de IA? Os contadores voltam a zero.</string>
+    <string name="ai_log_empty_title">Nenhuma chamada de IA ainda</string>
+    <string name="ai_log_empty_body">Cada pedido a um provedor de IA aparece aqui, com os erros.</string>
+    <string name="ai_log_errors">Só erros</string>
+    <string name="ai_log_texts">Salvar textos no registro</string>
+    <string name="ai_log_texts_body">Guarda também o que foi enviado e respondido (para achar problemas). As chaves nunca são salvas.</string>
+    <string name="ai_row_errors">%1$d erros de IA nas últimas 24 h</string>
+    <string name="ai_stat_today">hoje</string>
+    <string name="ai_stat_month">este mês</string>
+    <string name="ai_stat_total">total</string>
+    <string name="ai_stat_tokens">%1$s tokens este mês</string>
+    <string name="ai_stat_last">Último uso %1$s</string>
+    <string name="ai_stat_last_error">Último erro %1$s</string>
+    <string name="busy_categorising_n">Categorizando produtos: %1$d de %2$d…</string>
+    <string name="busy_no_key">Há itens esperando categoria. Adicione uma chave de IA.</string>
+    <string name="busy_failed">IA indisponível. Toque para tentar de novo.</string>
+    <string name="busy_values_may_change">Ainda categorizando: os valores podem mudar.</string>
+    <string name="chip_categorising">Categorizando…</string>
+    <string name="chat_title">Pergunte</string>
+    <string name="chat_empty_title">Pergunte sobre seus gastos</string>
+    <string name="chat_empty_body">As respostas vêm dos recibos deste livro, calculadas no seu celular.</string>
+    <string name="chat_placeholder">Pergunte algo…</string>
+    <string name="chat_send">Enviar</string>
+    <string name="chat_mic">Falar</string>
+    <string name="chat_no_speech">Entrada por voz não está disponível neste celular.</string>
+    <string name="chat_new">Nova conversa</string>
+    <string name="chat_history">Conversas</string>
+    <string name="chat_history_empty">Nenhuma conversa ainda.</string>
+    <string name="chat_step_thinking">Entendendo a pergunta…</string>
+    <string name="chat_step_querying">Consultando seus dados…</string>
+    <string name="chat_step_writing">Escrevendo a resposta…</string>
+    <string name="chat_how">Como cheguei nisso: %1$s</string>
+    <string name="chat_open">Abrir %1$s</string>
+    <string name="chat_see_receipts">Ver recibos (%1$d)</string>
+    <string name="chat_receipts_title">Recibos da resposta</string>
+    <string name="chat_show_all">Ver todas as %1$d linhas</string>
+    <string name="chat_show_less">Ver menos</string>
+    <string name="chat_truncated">Só as primeiras 200 linhas aparecem.</string>
+    <string name="chat_err_no_keys">Nenhuma chave de IA ainda. Adicione uma para usar o chat.</string>
+    <string name="chat_err_ai">Todos os provedores de IA falharam. Tente de novo daqui a pouco.</string>
+    <string name="chat_err_query">Não consegui calcular isso com seus dados. Tente perguntar de outro jeito.</string>
+    <string name="chat_err_other">Algo deu errado.</string>
+    <string name="donut_open_items">Ver itens de %1$s</string>
+    <string name="drill_combine">Juntar</string>
+    <string name="drill_times">%1$d×</string>
+    <string name="drill_empty_title">Nada neste período</string>
+    <string name="drill_empty_body">Tente outro filtro de data.</string>
+    <string name="drill_price_history">Preço unitário ao longo do tempo</string>
+    <string name="sort_recent">Recentes</string>
+    <string name="sort_amount">Maior valor</string>
     <plurals name="cat_uncategorised">
         <item quantity="one">%d item sem categoria</item>
         <item quantity="other">%d itens sem categoria</item>
@@ -261,6 +317,14 @@
         <item>Pagamento</item>
         <item>Situação</item>
         <item>Chave de acesso</item>
+    </string-array>
+    <string-array name="chat_suggestions">
+        <item>Quanto gastei este mês?</item>
+        <item>Gastos por grupo este mês</item>
+        <item>Em qual loja gastei mais?</item>
+        <item>Os 10 produtos em que mais gastei este ano</item>
+        <item>Como mudou o preço da carne?</item>
+        <item>Gastos por mês este ano</item>
     </string-array>
     <string-array name="export_summary_rows">
         <item>Livro</item>

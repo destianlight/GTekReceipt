@@ -50,6 +50,10 @@ class AiPrefs(context: Context) : AiSettings {
         sp.edit().putInt(k, sp.getInt(k, 0) + 1).apply()
     }
 
+    override fun logTexts(): Boolean = sp.getBoolean("log_texts", false)
+
+    fun setLogTexts(on: Boolean) = sp.edit().putBoolean("log_texts", on).apply()
+
     /** Requests this month. */
     fun usage(p: Provider): Int = sp.getInt(usageKey(p), 0)
 

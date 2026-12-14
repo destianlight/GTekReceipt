@@ -4,6 +4,10 @@ import android.content.ContentValues
 import android.database.Cursor
 import com.gtek.gtekreceipt.ai.Categorize
 import com.gtek.gtekreceipt.ai.CatQuestion
+import com.gtek.gtekreceipt.ai.AiLogEntry
+import com.gtek.gtekreceipt.ai.QueryResult
+import com.gtek.gtekreceipt.ai.SqlGuard
+import android.database.sqlite.SQLiteDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -408,6 +412,249 @@ class Repo(private val db: Db) {
             db.writableDatabase.execSQL("UPDATE receipt_items SET product_key = ? WHERE id = ? AND product_key IS NULL", arrayOf<Any>(key, itemId))
         }
         rememberCategory(key, categoryId, fromUser = true, provider = null)
+    }
+
+    // ---------- Drill-down lists ----------
+
+    /** Items for an items list, newest first. Range rules as in [receipts]. */
+    suspend fun itemRows(ledgerId: Long, from: Long?, to: Long?, q: ItemQuery): List<ItemRow> = io {
+        val parts = mutableListOf("r.ledger_id = ?")
+        val args = mutableListOf(ledgerId.toString())
+        if (from != null) { parts += "r.issued_at >= ?"; args += from.toString() }
+        if (to != null) { parts += "r.issued_at < ?"; args += to.toString() }
+        when (q.kind) {
+            ItemKind.CATEGORY -> { parts += "i.category_id = ?"; args += (q.id ?: -1L).toString() }
+            ItemKind.GROUP -> { parts += "i.category_id IN (SELECT id FROM categories WHERE group_id = ?)"; args += (q.id ?: -1L).toString() }
+            ItemKind.NO_GROUP -> parts += "(i.category_id IS NULL OR i.category_id IN (SELECT id FROM categories WHERE group_id IS NULL))"
+            ItemKind.UNCATEGORISED -> parts += "i.category_id IS NULL"
+            ItemKind.PRODUCT -> {
+                if (q.like) {
+                    parts += "i.product_key LIKE ?"; args += "%" + Categorize.productKey(q.key.orEmpty()) + "%"
+                } else {
+                    parts += "i.product_key = ?"; args += q.key.orEmpty()
+                }
+            }
+        }
+        db.readableDatabase.rawQuery(
+            "SELECT i.id, i.receipt_id, i.position, i.name, i.code, i.quantity, i.unit, i.unit_price, i.total_cents, i.category_id, " +
+                "r.issued_at, r.store_name FROM receipt_items i JOIN receipts r ON r.id = i.receipt_id " +
+                "WHERE ${parts.joinToString(" AND ")} ORDER BY r.issued_at DESC, i.position",
+            args.toTypedArray()
+        ).use { c ->
+            c.map {
+                ItemRow(
+                    ReceiptItem(
+                        id = it.getLong(0), receiptId = it.getLong(1), position = it.getInt(2),
+                        name = it.str(3), code = it.str(4), quantity = it.dbl(5), unit = it.str(6),
+                        unitPrice = it.dbl(7), totalCents = it.lng(8), categoryId = it.lng(9),
+                    ),
+                    it.getLong(1), it.getLong(10), it.str(11),
+                )
+            }
+        }
+    }
+
+    /** Receipts for a receipts list, newest first. Range rules as in [receipts]. */
+    suspend fun receiptsWhere(ledgerId: Long, from: Long?, to: Long?, q: ReceiptQuery): List<Receipt> = io {
+        val parts = mutableListOf("ledger_id = ?")
+        val args = mutableListOf(ledgerId.toString())
+        if (q.kind != ReceiptKind.IDS) {
+            if (from != null) { parts += "issued_at >= ?"; args += from.toString() }
+            if (to != null) { parts += "issued_at < ?"; args += to.toString() }
+        }
+        when (q.kind) {
+            ReceiptKind.STORE -> when {
+                q.cnpj != null -> { parts += "cnpj = ?"; args += q.cnpj }
+                q.value != null && q.like -> { parts += "store_name LIKE ?"; args += "%" + q.value + "%" }
+                q.value != null -> { parts += "store_name = ?"; args += q.value }
+                else -> parts += "store_name IS NULL AND cnpj IS NULL"
+            }
+            ReceiptKind.PAYMENT -> when {
+                q.value != null && q.like -> { parts += "payment_method LIKE ?"; args += "%" + q.value + "%" }
+                q.value != null -> { parts += "TRIM(payment_method) = ?"; args += q.value }
+                else -> parts += "payment_method IS NULL"
+            }
+            ReceiptKind.IDS -> parts += if (q.ids.isEmpty()) "0" else "id IN (${q.ids.take(500).joinToString(",")})"
+        }
+        db.readableDatabase.rawQuery(
+            "SELECT $RECEIPT_COLS FROM receipts WHERE ${parts.joinToString(" AND ")} ORDER BY issued_at DESC, id DESC",
+            args.toTypedArray()
+        ).use { c -> c.map { it.toReceipt() } }
+    }
+
+    // ---------- Chat ----------
+
+    private val _chatChanges = MutableStateFlow(0L)
+    val chatChanges: StateFlow<Long> = _chatChanges
+
+    suspend fun latestConversation(ledgerId: Long): Long = io {
+        db.readableDatabase.rawQuery("SELECT MAX(conversation) FROM chat_messages WHERE ledger_id = ?", arrayOf(ledgerId.toString()))
+            .use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else 1L }
+    }
+
+    suspend fun conversations(ledgerId: Long): List<ConversationSummary> = io {
+        db.readableDatabase.rawQuery(
+            """
+            SELECT conversation,
+                   (SELECT text FROM chat_messages m2 WHERE m2.ledger_id = m.ledger_id AND m2.conversation = m.conversation
+                        AND m2.role = 'user' ORDER BY id LIMIT 1),
+                   MAX(at), COUNT(*)
+            FROM chat_messages m WHERE ledger_id = ? GROUP BY conversation ORDER BY conversation DESC
+            """.trimIndent(),
+            arrayOf(ledgerId.toString())
+        ).use { c -> c.map { ConversationSummary(it.getLong(0), it.str(1).orEmpty(), it.getLong(2), it.getInt(3)) } }
+    }
+
+    suspend fun chatMessages(ledgerId: Long, conversation: Long): List<ChatMessage> = io {
+        db.readableDatabase.rawQuery(
+            "SELECT id, conversation, at, role, text, payload FROM chat_messages WHERE ledger_id = ? AND conversation = ? ORDER BY id",
+            arrayOf(ledgerId.toString(), conversation.toString())
+        ).use { c -> c.map { ChatMessage(it.getLong(0), it.getLong(1), it.getLong(2), it.getString(3), it.getString(4), it.str(5)) } }
+    }
+
+    suspend fun addChatMessage(ledgerId: Long, conversation: Long, role: String, text: String, payload: String?): Long = io {
+        val id = db.writableDatabase.insertOrThrow("chat_messages", null, ContentValues().apply {
+            put("ledger_id", ledgerId)
+            put("conversation", conversation)
+            put("at", System.currentTimeMillis())
+            put("role", role)
+            put("text", text)
+            put("payload", payload)
+        })
+        _chatChanges.value = _chatChanges.value + 1
+        id
+    }
+
+    suspend fun deleteConversation(ledgerId: Long, conversation: Long) = io {
+        db.writableDatabase.delete("chat_messages", "ledger_id = ? AND conversation = ?", arrayOf(ledgerId.toString(), conversation.toString()))
+        _chatChanges.value = _chatChanges.value + 1
+    }
+
+    /**
+     * Runs the chat's (already checked) SELECT on a separate read-only connection, where `recibos` and `itens`
+     * are temporary views limited to [ledgerId]. Returns at most [SqlGuard.MAX_ROWS] + 1 rows.
+     */
+    suspend fun runChatQuery(ledgerId: Long, sql: String): QueryResult = io {
+        db.readableDatabase // make sure the file exists and is upgraded
+        val ro = SQLiteDatabase.openDatabase(db.path(), null, SQLiteDatabase.OPEN_READONLY)
+        try {
+            ro.execSQL("CREATE TEMP VIEW recibos AS SELECT * FROM main.v_recibos WHERE livro_id = $ledgerId")
+            ro.execSQL("CREATE TEMP VIEW itens AS SELECT * FROM main.v_itens WHERE livro_id = $ledgerId")
+            ro.rawQuery(sql, null).use { c ->
+                val cols = c.columnNames.toList()
+                val rows = ArrayList<List<Any?>>()
+                while (c.moveToNext() && rows.size <= SqlGuard.MAX_ROWS) {
+                    rows += cols.indices.map { i ->
+                        when (c.getType(i)) {
+                            Cursor.FIELD_TYPE_NULL -> null
+                            Cursor.FIELD_TYPE_INTEGER -> c.getLong(i)
+                            Cursor.FIELD_TYPE_FLOAT -> c.getDouble(i)
+                            Cursor.FIELD_TYPE_BLOB -> "(blob)"
+                            else -> c.getString(i)
+                        }
+                    }
+                }
+                QueryResult(cols, rows)
+            }
+        } finally {
+            ro.close()
+        }
+    }
+
+    // ---------- AI log ----------
+
+    private val _logChanges = MutableStateFlow(0L)
+    val logChanges: StateFlow<Long> = _logChanges
+
+    /** Called from the AI chain on its IO thread. */
+    fun logAi(e: AiLogEntry) {
+        db.writableDatabase.insert("ai_log", null, ContentValues().apply {
+            put("at", e.at)
+            put("provider", e.provider.name)
+            put("model", e.model)
+            put("task", e.task)
+            put("detail", e.detail)
+            put("ok", if (e.ok) 1 else 0)
+            put("ms", e.ms)
+            put("tokens_in", e.tokensIn)
+            put("tokens_out", e.tokensOut)
+            put("error", e.error?.take(2000))
+            put("request", e.request)
+            put("response", e.response)
+        })
+        _logChanges.value = _logChanges.value + 1
+    }
+
+    suspend fun aiLog(errorsOnly: Boolean, provider: String?): List<AiLogRow> = io {
+        val parts = mutableListOf("1")
+        val args = mutableListOf<String>()
+        if (errorsOnly) parts += "ok = 0"
+        if (provider != null) { parts += "provider = ?"; args += provider }
+        db.readableDatabase.rawQuery(
+            "SELECT id, at, provider, model, task, detail, ok, ms, tokens_in, tokens_out, error, request, response " +
+                "FROM ai_log WHERE ${parts.joinToString(" AND ")} ORDER BY at DESC, id DESC LIMIT 1000",
+            args.toTypedArray()
+        ).use { c ->
+            c.map {
+                AiLogRow(
+                    it.getLong(0), it.getLong(1), it.getString(2), it.str(3), it.getString(4), it.str(5), it.getInt(6) != 0,
+                    it.getLong(7), it.lng(8)?.toInt(), it.lng(9)?.toInt(), it.str(10), it.str(11), it.str(12),
+                )
+            }
+        }
+    }
+
+    suspend fun clearAiLog() = io {
+        db.writableDatabase.delete("ai_log", null, null)
+        _logChanges.value = _logChanges.value + 1
+    }
+
+    /** Keeps the last 30 days, at most 1,000 entries. */
+    suspend fun pruneAiLog() = io {
+        val w = db.writableDatabase
+        w.delete("ai_log", "at < ?", arrayOf((System.currentTimeMillis() - 30L * 24 * 3600 * 1000).toString()))
+        w.execSQL("DELETE FROM ai_log WHERE id NOT IN (SELECT id FROM ai_log ORDER BY at DESC, id DESC LIMIT 1000)")
+    }
+
+    /** Counters per provider name: today and this month are by the phone's clock. */
+    suspend fun providerStats(dayStart: Long, monthStart: Long): Map<String, ProviderStats> = io {
+        val out = HashMap<String, ProviderStats>()
+        db.readableDatabase.rawQuery(
+            """
+            SELECT provider,
+                   SUM(CASE WHEN at >= ? THEN 1 ELSE 0 END),
+                   SUM(CASE WHEN at >= ? THEN 1 ELSE 0 END),
+                   COUNT(*),
+                   SUM(CASE WHEN at >= ? AND ok = 1 THEN 1 ELSE 0 END),
+                   SUM(CASE WHEN at >= ? AND ok = 0 THEN 1 ELSE 0 END),
+                   SUM(CASE WHEN at >= ? THEN COALESCE(tokens_in, 0) + COALESCE(tokens_out, 0) ELSE 0 END),
+                   MAX(at)
+            FROM ai_log GROUP BY provider
+            """.trimIndent(),
+            arrayOf(dayStart, monthStart, monthStart, monthStart, monthStart).map { it.toString() }.toTypedArray()
+        ).use { c ->
+            while (c.moveToNext()) {
+                out[c.getString(0)] = ProviderStats(
+                    today = c.getInt(1), month = c.getInt(2), total = c.getInt(3),
+                    okMonth = c.getInt(4), failMonth = c.getInt(5), tokensMonth = c.getLong(6), lastAt = c.lng(7),
+                )
+            }
+        }
+        for ((name, st) in out.entries.toList()) {
+            val lastModel = db.readableDatabase.rawQuery(
+                "SELECT model FROM ai_log WHERE provider = ? AND ok = 1 ORDER BY at DESC LIMIT 1", arrayOf(name)
+            ).use { c -> if (c.moveToFirst()) c.str(0) else null }
+            val lastErr = db.readableDatabase.rawQuery(
+                "SELECT at, error FROM ai_log WHERE provider = ? AND ok = 0 ORDER BY at DESC LIMIT 1", arrayOf(name)
+            ).use { c -> if (c.moveToFirst()) c.getLong(0) to c.str(1) else null }
+            out[name] = st.copy(lastModel = lastModel, lastErrorAt = lastErr?.first, lastError = lastErr?.second)
+        }
+        out
+    }
+
+    suspend fun errorsSince(since: Long): Int = io {
+        db.readableDatabase.rawQuery("SELECT COUNT(*) FROM ai_log WHERE ok = 0 AND at >= ?", arrayOf(since.toString()))
+            .use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
     }
 
     // ---------- helpers ----------

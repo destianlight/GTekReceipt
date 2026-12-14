@@ -3,6 +3,10 @@
 package com.gtek.gtekreceipt.ui
 
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -59,6 +63,7 @@ fun SettingsScreen(vm: AppViewModel) {
             }
         })
     }
+    val aiErrors by vm.recentAiErrors.collectAsStateWithLifecycle()
     val version = remember {
         try {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
@@ -116,7 +121,13 @@ fun SettingsScreen(vm: AppViewModel) {
                     }
                 }
             }
-            item { NavRow(Icons.Rounded.AutoAwesome, stringResource(R.string.ai_title), stringResource(R.string.ai_row_body)) { vm.go(Screen.AiSettings) } }
+            item {
+                NavRow(
+                    Icons.Rounded.AutoAwesome, stringResource(R.string.ai_title),
+                    if (aiErrors > 0) stringResource(R.string.ai_row_errors, aiErrors) else stringResource(R.string.ai_row_body),
+                    dot = aiErrors > 0,
+                ) { vm.go(Screen.AiSettings) }
+            }
             item { NavRow(Icons.Rounded.Category, stringResource(R.string.categories_title), stringResource(R.string.categories_row_body)) { vm.go(Screen.Categories) } }
             item {
                 Surface(
@@ -158,7 +169,13 @@ fun SettingsScreen(vm: AppViewModel) {
 }
 
 @Composable
-private fun NavRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, body: String, onClick: () -> Unit) {
+private fun NavRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    body: String,
+    dot: Boolean = false,
+    onClick: () -> Unit,
+) {
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
@@ -170,7 +187,13 @@ private fun NavRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title:
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(body, style = MaterialTheme.typography.bodySmall, color = if (dot) Brand.Danger else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (dot) {
+                androidx.compose.foundation.layout.Box(
+                    Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Brand.Danger),
+                )
+                Spacer(Modifier.width(6.dp))
             }
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
         }
