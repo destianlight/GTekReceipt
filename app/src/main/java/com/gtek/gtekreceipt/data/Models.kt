@@ -78,6 +78,16 @@ data class Category(
     val color: Int,
     val itemCount: Int = 0,
     val totalCents: Long = 0,
+    val groupId: Long? = null,
+    /** True when the user chose the group: the AI never moves it. */
+    val groupLocked: Boolean = false,
+)
+
+/** A group of categories (e.g. Alimentação → Carnes, Hortifruti…). Shared by all ledgers. */
+data class CategoryGroup(
+    val id: Long,
+    val name: String,
+    val color: Int,
 )
 
 data class Summary(val count: Int, val totalCents: Long)

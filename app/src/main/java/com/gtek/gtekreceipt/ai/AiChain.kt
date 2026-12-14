@@ -11,7 +11,7 @@ interface AiSettings {
     fun countUse(p: Provider)
 }
 
-data class ChainAnswer(val categories: Map<Int, String>, val provider: Provider, val model: String)
+data class ChainAnswer(val reply: CatReply, val provider: Provider, val model: String)
 
 /** Every provider with a key failed (or none has a key). */
 class AllProvidersFailed(val failures: List<AiFailure>, val noKeys: Boolean) :
@@ -27,8 +27,15 @@ class AiChain(private val settings: AiSettings) {
     /** Called with each failure as it happens (e.g. to tell the user about a refused key). */
     var onFailure: (AiFailure) -> Unit = {}
 
-    fun categorize(categories: List<String>, items: List<CatQuestion>, allowNew: Boolean, needsImages: Boolean = false): ChainAnswer {
-        val user = Categorize.userMessage(categories, items, allowNew)
+    fun categorize(
+        groups: List<GroupInfo>,
+        ungrouped: List<String>,
+        items: List<CatQuestion>,
+        allowNewCategory: Boolean,
+        allowNewGroup: Boolean,
+        needsImages: Boolean = false,
+    ): ChainAnswer {
+        val user = Categorize.userMessage(groups, ungrouped, items, allowNewCategory, allowNewGroup)
         val asked = items.map { it.id }.toSet()
         val failures = mutableListOf<AiFailure>()
         var anyKey = false
@@ -44,7 +51,7 @@ class AiChain(private val settings: AiSettings) {
                 } catch (e: Exception) {
                     throw AiFailure.BadReply(p, e.message ?: "Could not read the answer")
                 }
-                if (parsed.isEmpty()) throw AiFailure.BadReply(p, "No categories in the answer")
+                if (parsed.isEmpty) throw AiFailure.BadReply(p, "No categories in the answer")
                 settings.countUse(p)
                 return ChainAnswer(parsed, p, model)
             } catch (f: AiFailure) {
@@ -57,10 +64,13 @@ class AiChain(private val settings: AiSettings) {
 
     /** One tiny request to check a key. Returns the model that answered and its category for a sample. */
     fun test(p: Provider, key: String): Pair<String, String> {
-        val user = Categorize.userMessage(SEED_CATEGORIES, listOf(CatQuestion(1, "DETERG LIQ YPE 500ML NEUTRO")), allowNew = true)
+        val user = Categorize.userMessage(
+            SEED_GROUPS.map { GroupInfo(it.first, it.second) }, emptyList(),
+            listOf(CatQuestion(1, "DETERG LIQ YPE 500ML NEUTRO")), allowNewCategory = true, allowNewGroup = true,
+        )
         val (text, model) = completeWithModel(p, key, Categorize.SYSTEM, user)
         val cat = try {
-            Categorize.parseReply(text, setOf(1))[1]
+            Categorize.parseReply(text, setOf(1)).items[1]?.let { a -> a.group?.let { "${a.category} (${it})" } ?: a.category }
         } catch (e: Exception) {
             throw AiFailure.BadReply(p, e.message ?: "")
         } ?: throw AiFailure.BadReply(p, "No category in the answer")

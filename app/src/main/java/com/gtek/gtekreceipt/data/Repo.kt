@@ -204,11 +204,82 @@ class Repo(private val db: Db) {
     suspend fun categories(): List<Category> = io {
         db.readableDatabase.rawQuery(
             """
-            SELECT c.id, c.name, c.color, COUNT(i.id), COALESCE(SUM(i.total_cents), 0)
+            SELECT c.id, c.name, c.color, COUNT(i.id), COALESCE(SUM(i.total_cents), 0), c.group_id, c.group_locked
             FROM categories c LEFT JOIN receipt_items i ON i.category_id = c.id
             GROUP BY c.id ORDER BY c.name COLLATE NOCASE
             """.trimIndent(), null
-        ).use { c -> c.map { Category(it.getLong(0), it.getString(1), it.getInt(2), it.getInt(3), it.getLong(4)) } }
+        ).use { c ->
+            c.map {
+                Category(it.getLong(0), it.getString(1), it.getInt(2), it.getInt(3), it.getLong(4), it.lng(5), it.getInt(6) != 0)
+            }
+        }
+    }
+
+    // ---------- Category groups ----------
+
+    suspend fun groups(): List<CategoryGroup> = io {
+        db.readableDatabase.rawQuery("SELECT id, name, color FROM category_groups ORDER BY created_at", null)
+            .use { c -> c.map { CategoryGroup(it.getLong(0), it.getString(1), it.getInt(2)) } }
+    }
+
+    /** Id of the group with this name (matched without case/accents), creating it when [create] is true. */
+    suspend fun findOrCreateGroup(name: String, create: Boolean): Long? = io {
+        val clean = Categorize.cleanName(name) ?: return@io null
+        val fold = Categorize.fold(clean)
+        val all = db.readableDatabase.rawQuery("SELECT id, name FROM category_groups", null)
+            .use { c -> c.map { it.getLong(0) to it.getString(1) } }
+        val existing = all.firstOrNull { Categorize.fold(it.second) == fold }?.first
+        if (existing != null || !create) return@io existing
+        val id = db.writableDatabase.insertOrThrow("category_groups", null, ContentValues().apply {
+            put("name", clean)
+            put("color", Db.GROUP_COLORS[all.size % Db.GROUP_COLORS.size])
+            put("created_at", System.currentTimeMillis())
+        })
+        changed()
+        id
+    }
+
+    /**
+     * Puts a category in a group. From the AI: only when the user hasn't chosen the group.
+     * From the user: locks it, so the AI never moves it back. [groupId] null = no group.
+     */
+    suspend fun setCategoryGroup(categoryId: Long, groupId: Long?, fromUser: Boolean) = io {
+        val w = db.writableDatabase
+        if (fromUser) {
+            w.execSQL(
+                "UPDATE categories SET group_id = ?, group_locked = ? WHERE id = ?",
+                arrayOf<Any?>(groupId, if (groupId != null) 1 else 0, categoryId),
+            )
+        } else {
+            w.execSQL(
+                "UPDATE categories SET group_id = ? WHERE id = ? AND group_locked = 0",
+                arrayOf<Any?>(groupId, categoryId),
+            )
+        }
+        changed()
+    }
+
+    /** Renames / recolours a group. Returns false when another group already has that name. */
+    suspend fun updateGroup(id: Long, name: String, color: Int): Boolean = io {
+        val clean = Categorize.cleanName(name) ?: return@io false
+        val fold = Categorize.fold(clean)
+        val clash = db.readableDatabase.rawQuery("SELECT name FROM category_groups WHERE id <> ?", arrayOf(id.toString()))
+            .use { c -> c.map { it.getString(0) } }.any { Categorize.fold(it) == fold }
+        if (clash) return@io false
+        db.writableDatabase.update("category_groups", ContentValues().apply {
+            put("name", clean)
+            put("color", color)
+        }, "id = ?", arrayOf(id.toString()))
+        changed()
+        true
+    }
+
+    /** Deletes a group. Its categories lose their group (and any user lock), so the AI regroups them. */
+    suspend fun deleteGroup(id: Long) = io {
+        val w = db.writableDatabase
+        w.execSQL("UPDATE categories SET group_locked = 0 WHERE group_id = ?", arrayOf<Any>(id))
+        w.delete("category_groups", "id = ?", arrayOf(id.toString()))
+        changed()
     }
 
     /**

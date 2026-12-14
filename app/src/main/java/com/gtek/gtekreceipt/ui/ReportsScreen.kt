@@ -86,6 +86,10 @@ fun ReportsScreen(vm: AppViewModel) {
     val state by vm.report.collectAsStateWithLifecycle()
     val cats by vm.categories.collectAsStateWithLifecycle()
     val categoryColors = remember(cats) { cats.associate { it.name to it.color } }
+    val groupList by vm.groups.collectAsStateWithLifecycle()
+    val groupColors = remember(groupList) { groupList.associate { it.name to it.color } }
+    // Group tapped on the donut (name, or NO_GROUP); filters the category list below it.
+    var selectedGroup by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showExport by remember { mutableStateOf(false) }
@@ -178,11 +182,25 @@ fun ReportsScreen(vm: AppViewModel) {
                 item { ReportSummary(report, period) }
                 if (report.unverifiedCount > 0) item { UnverifiedNote(report.unverifiedCount) }
                 item { ChartPanel(report) }
+                if (report.groups.isNotEmpty()) {
+                    item {
+                        DonutPanel(
+                            groups = report.groups,
+                            colorOf = { name -> name?.let { groupColors[it] }?.let { Color(it) } ?: Color(0xFF5B6B85) },
+                            selected = selectedGroup,
+                            onSelect = { selectedGroup = if (selectedGroup == it) null else it },
+                        )
+                    }
+                }
                 if (report.categories.isNotEmpty()) {
                     item {
                         val colors = categoryColors
+                        val sel = selectedGroup
+                        val list = if (sel == null) report.categories else report.categories.filter { (it.detail ?: NO_GROUP) == sel }
+                        val title = stringResource(R.string.report_categories) +
+                            (sel?.let { " · " + (if (it == NO_GROUP) stringResource(R.string.no_group) else it) } ?: "")
                         GroupPanel(
-                            stringResource(R.string.report_categories), report.categories,
+                            title, list,
                             unknown = stringResource(R.string.no_category),
                             color = Brand.Mint,
                             countPlural = R.plurals.items_count,
@@ -511,3 +529,124 @@ private fun ExportOption(
         }
     }
 }
+
+/** Key for "no group" in the donut selection. */
+private const val NO_GROUP = "\u0000none"
+
+private data class Slice(val key: String?, val label: String, val cents: Long, val color: Color)
+
+/** Donut chart of spending by group, with the total in the middle and a legend. Tap a slice or row to drill in. */
+@Composable
+private fun DonutPanel(
+    groups: List<GroupTotal>,
+    colorOf: (String?) -> Color,
+    selected: String?,
+    onSelect: (String) -> Unit,
+) {
+    val noGroup = stringResource(R.string.no_group)
+    val rest = stringResource(R.string.donut_rest)
+    val total = groups.sumOf { it.totalCents }.coerceAtLeast(1L)
+    // Up to 6 slices; the rest are folded into one grey slice (not selectable).
+    val slices = remember(groups, noGroup, rest) {
+        val top = groups.filter { it.totalCents > 0 }.take(6)
+        val others = groups.filter { it.totalCents > 0 }.drop(6)
+        top.map { g -> Slice(g.name ?: NO_GROUP, g.name ?: noGroup, g.totalCents, colorOf(g.name)) } +
+            (if (others.isNotEmpty()) listOf(Slice(null, rest, others.sumOf { it.totalCents }, Color(0xFF3A4A66))) else emptyList())
+    }
+    val sel = slices.firstOrNull { it.key != null && it.key == selected }
+
+    Panel(Modifier.padding(horizontal = 16.dp)) {
+        Text(stringResource(R.string.report_groups), style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Canvas(
+                Modifier.size(200.dp).pointerInput(slices) {
+                    detectTapGestures { pos ->
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        val dx = pos.x - cx
+                        val dy = pos.y - cy
+                        val r = kotlin.math.sqrt(dx * dx + dy * dy)
+                        if (r < size.width * 0.28f || r > size.width * 0.52f) return@detectTapGestures
+                        // Angle from 12 o'clock, clockwise, 0..360
+                        var a = Math.toDegrees(kotlin.math.atan2(dy.toDouble(), dx.toDouble())) + 90.0
+                        if (a < 0) a += 360.0
+                        var start = 0.0
+                        for (sl in slices) {
+                            val sweep = 360.0 * sl.cents / total
+                            if (a >= start && a < start + sweep) {
+                                sl.key?.let(onSelect)
+                                break
+                            }
+                            start += sweep
+                        }
+                    }
+                }
+            ) {
+                val stroke = size.minDimension * 0.16f
+                val inset = stroke / 2 + 6.dp.toPx()
+                val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
+                var start = -90f
+                for (sl in slices) {
+                    val sweep = 360f * sl.cents / total
+                    val isSel = sl.key != null && sl.key == selected
+                    val gap = if (slices.size > 1) 1.5f else 0f
+                    drawArc(
+                        color = if (sel == null || isSel) sl.color else sl.color.copy(alpha = 0.35f),
+                        startAngle = start + gap / 2,
+                        sweepAngle = (sweep - gap).coerceAtLeast(0.5f),
+                        useCenter = false,
+                        topLeft = Offset(inset, inset),
+                        size = arcSize,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = if (isSel) stroke * 1.25f else stroke),
+                    )
+                    start += sweep
+                }
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    sel?.label ?: stringResource(R.string.label_total),
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(110.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+                Text(Br.money(sel?.cents ?: groups.sumOf { it.totalCents }), style = MaterialTheme.typography.titleMedium.merge(MoneyStyle))
+                if (sel != null) {
+                    Text(
+                        percent(sel.cents, total), style = MaterialTheme.typography.labelMedium, color = sel.color,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        slices.forEach { sl ->
+            val isSel = sl.key != null && sl.key == selected
+            Row(
+                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
+                    .background(if (isSel) sl.color.copy(alpha = 0.12f) else Color.Transparent)
+                    .pointerInput(sl.key) { detectTapGestures { sl.key?.let(onSelect) } }
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(sl.color))
+                Spacer(Modifier.width(10.dp))
+                Text(sl.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(percent(sl.cents, total), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(10.dp))
+                Text(Br.money(sl.cents), style = MaterialTheme.typography.bodyMedium.merge(MoneyStyle))
+            }
+        }
+        if (selected != null) {
+            Text(
+                stringResource(R.string.donut_hint_clear), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, start = 8.dp),
+            )
+        }
+    }
+}
+
+private fun percent(part: Long, total: Long): String {
+    val p = part * 100.0 / total
+    return if (p < 10) String.format(java.util.Locale.ROOT, "%.1f%%", p).replace('.', ',') else "${Math.round(p)}%"
+}
+

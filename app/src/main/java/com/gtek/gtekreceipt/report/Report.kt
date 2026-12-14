@@ -31,8 +31,13 @@ data class Report(
     val stores: List<GroupTotal>,
     val payments: List<GroupTotal>,
     val topItems: List<ItemTotal>,
-    /** Spending by item category ([GroupTotal.count] = items). Name null = not categorised yet. */
+    /**
+     * Spending by item category ([GroupTotal.count] = items, [GroupTotal.detail] = the category's group).
+     * Name null = not categorised yet.
+     */
     val categories: List<GroupTotal> = emptyList(),
+    /** Spending by category group ([GroupTotal.count] = items). Name null = no category / no group yet. */
+    val groups: List<GroupTotal> = emptyList(),
 ) {
     val isEmpty get() = count == 0
 }
@@ -51,6 +56,8 @@ object ReportBuilder {
         today: LocalDate = LocalDate.now(Br.ZONE),
         topItemCount: Int = 10,
         categoryNames: Map<Long, String> = emptyMap(),
+        /** Category id → its group's name. */
+        groupOfCategory: Map<Long, String> = emptyMap(),
     ): Report {
         val total = receipts.sumOf { it.totalCents ?: 0L }
         val count = receipts.size
@@ -111,7 +118,13 @@ object ReportBuilder {
             payments = payments,
             topItems = topItems,
             categories = items
-                .groupBy { it.categoryId?.let { id -> categoryNames[id] } }
+                .groupBy { it.categoryId?.takeIf { id -> id in categoryNames } }
+                .map { (id, list) ->
+                    GroupTotal(id?.let { categoryNames[it] }, id?.let { groupOfCategory[it] }, list.size, list.sumOf { it.totalCents ?: 0L })
+                }
+                .sortedByDescending { it.totalCents },
+            groups = items
+                .groupBy { it.categoryId?.let { id -> groupOfCategory[id] } }
                 .map { (name, list) -> GroupTotal(name, null, list.size, list.sumOf { it.totalCents ?: 0L }) }
                 .sortedByDescending { it.totalCents },
         )

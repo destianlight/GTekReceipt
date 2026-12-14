@@ -140,9 +140,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val (from, to) = f.epochRange()
             val receipts = repo.receipts(ledger.id, from, to)
             val items = repo.itemsInRange(ledger.id, from, to)
-            val names = repo.categories().associate { it.id to it.name }
+            val cats = repo.categories()
+            val groupNames = repo.groups().associate { it.id to it.name }
+            val names = cats.associate { it.id to it.name }
+            val groupOf = cats.mapNotNull { c -> c.groupId?.let { g -> groupNames[g]?.let { c.id to it } } }.toMap()
             ReportState(true, ledger, f, withContext(Dispatchers.Default) {
-                ReportBuilder.build(receipts, items, f.days(), categoryNames = names)
+                ReportBuilder.build(receipts, items, f.days(), categoryNames = names, groupOfCategory = groupOf)
             })
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReportState())
@@ -160,12 +163,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val (from, to) = filter.epochRange()
         val receipts = repo.receipts(ledger.id, from, to).sortedBy { it.issuedAt }
         val items = repo.itemsInRange(ledger.id, from, to).groupBy { it.receiptId }
-        val names = repo.categories().associate { it.id to it.name }
+        val cats = repo.categories()
+        val names = cats.associate { it.id to it.name }
+        val groupNames = repo.groups().associate { it.id to it.name }
+        val groupOf = cats.mapNotNull { c -> c.groupId?.let { g -> groupNames[g]?.let { c.id to it } } }.toMap()
         return withContext(Dispatchers.IO) {
             val dir = File(app.cacheDir, "exports").apply { mkdirs() }
             dir.listFiles()?.forEach { it.delete() }
             val file = File(dir, exportFileName(ledger.name, filter, format))
-            val data = ExportData(ledger.name, periodLabel, receipts, items, categoryNames = names)
+            val data = ExportData(ledger.name, periodLabel, receipts, items, categoryNames = names, groupOfCategory = groupOf)
             file.outputStream().buffered().use { out ->
                 when (format) {
                     ExportFormat.XLSX -> Export.xlsx(out, data, labels)
@@ -307,8 +313,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         .mapLatest { repo.categories() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val groups: StateFlow<List<com.gtek.gtekreceipt.data.CategoryGroup>> = repo.changes
+        .mapLatest { repo.groups() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** The user puts a category in a group (null = no group): the AI won't move it after that. */
+    fun setCategoryGroup(categoryId: Long, groupId: Long?) = viewModelScope.launch {
+        repo.setCategoryGroup(categoryId, groupId, fromUser = true)
+        if (groupId == null) categorise()
+    }
+
+    fun addGroup(name: String) = viewModelScope.launch { repo.findOrCreateGroup(name, create = true) }
+
+    fun updateGroup(id: Long, name: String, color: Int) = viewModelScope.launch {
+        if (!repo.updateGroup(id, name, color)) message(UiMessage(R.string.msg_group_exists, name))
+    }
+
+    /** Deletes a group; the AI regroups its categories. */
+    fun deleteGroup(id: Long) = viewModelScope.launch {
+        repo.deleteGroup(id)
+        categorise()
+    }
+
     /** Adds a category; returns its id (an existing one when the name is already taken). */
-    suspend fun addCategory(name: String): Long? = repo.findOrCreateCategory(name, create = true)
+    suspend fun addCategory(name: String): Long? = repo.findOrCreateCategory(name, create = true).also { categorise() }
 
     fun updateCategory(id: Long, name: String, color: Int) = viewModelScope.launch {
         if (!repo.updateCategory(id, name, color)) message(UiMessage(R.string.msg_category_exists, name))

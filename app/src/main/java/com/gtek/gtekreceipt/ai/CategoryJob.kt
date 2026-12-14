@@ -41,27 +41,40 @@ class CategoryJob(private val repo: Repo, private val prefs: AiPrefs) {
             try {
                 repo.applyRemembered()
                 val pending = repo.pendingProducts()
-                if (pending.isEmpty()) return@withLock
                 val keyById = pending.associate { it.second.id to it.first }
                 val warned = mutableSetOf<Provider>()
                 val chain = AiChain(prefs).apply {
                     onFailure = { f -> if (f is AiFailure.InvalidKey && warned.add(f.provider)) onInvalidKey(f.provider) }
                 }
-                for (batch in pending.map { it.second }.chunked(Categorize.BATCH)) {
-                    val existing = repo.categories().map { it.name }
-                    val allowNew = existing.size < Categorize.MAX_CATEGORIES
+                // Item batches; then one more request only if some categories still have no group.
+                val batches: List<List<CatQuestion>> = pending.map { it.second }.chunked(Categorize.BATCH)
+                for (batch in batches + listOf(emptyList())) {
+                    val cats = repo.categories()
+                    val groups = repo.groups()
+                    val ungrouped = cats.filter { it.groupId == null }.map { it.name }
+                    if (batch.isEmpty() && ungrouped.isEmpty()) break
+                    val info = groups.map { g -> GroupInfo(g.name, cats.filter { it.groupId == g.id }.map { it.name }) }
+                    val allowNewCategory = cats.size < Categorize.MAX_CATEGORIES
+                    val allowNewGroup = groups.size < Categorize.MAX_GROUPS
                     val answer = try {
-                        withContext(Dispatchers.IO) { chain.categorize(existing, batch, allowNew) }
+                        withContext(Dispatchers.IO) { chain.categorize(info, ungrouped, batch, allowNewCategory, allowNewGroup) }
                     } catch (e: AllProvidersFailed) {
                         _status.value = _status.value.copy(lastError = e.message, noKeys = e.noKeys)
                         return@withLock
                     }
-                    for ((id, name) in answer.categories) {
+                    // Items: category first, then its group when the category has none yet.
+                    for ((id, a) in answer.reply.items) {
                         val key = keyById[id] ?: continue
-                        val catId = repo.findOrCreateCategory(name, create = allowNew)
+                        val catId = repo.findOrCreateCategory(a.category, create = allowNewCategory)
                             ?: repo.findOrCreateCategory("Outros", create = true)
                             ?: continue
+                        a.group?.let { assignGroup(catId, it, allowNewGroup) }
                         repo.rememberCategory(key, catId, fromUser = false, provider = answer.provider.name)
+                    }
+                    // Groups for categories that had none.
+                    for ((catName, groupName) in answer.reply.groupOf) {
+                        val catId = repo.findOrCreateCategory(catName, create = false) ?: continue
+                        assignGroup(catId, groupName, allowNewGroup)
                     }
                     _status.value = _status.value.copy(lastProvider = answer.provider)
                 }
@@ -69,5 +82,15 @@ class CategoryJob(private val repo: Repo, private val prefs: AiPrefs) {
                 _status.value = _status.value.copy(running = false, uncategorised = repo.uncategorisedCount())
             }
         }
+    }
+
+    /** Gives a category the AI's group, but only if it has none yet (and the user hasn't chosen one). */
+    private suspend fun assignGroup(categoryId: Long, groupName: String, allowNewGroup: Boolean) {
+        val cat = repo.categories().firstOrNull { it.id == categoryId } ?: return
+        if (cat.groupId != null || cat.groupLocked) return
+        val groupId = repo.findOrCreateGroup(groupName, create = allowNewGroup)
+            ?: repo.findOrCreateGroup("Outros", create = true)
+            ?: return
+        repo.setCategoryGroup(categoryId, groupId, fromUser = false)
     }
 }

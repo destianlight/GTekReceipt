@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -36,6 +38,7 @@ import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -71,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gtek.gtekreceipt.R
 import com.gtek.gtekreceipt.data.Category
+import com.gtek.gtekreceipt.data.CategoryGroup
 import com.gtek.gtekreceipt.data.Db
 import com.gtek.gtekreceipt.util.Br
 import kotlinx.coroutines.launch
@@ -78,6 +82,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun CategoriesScreen(vm: AppViewModel) {
     val cats by vm.categories.collectAsStateWithLifecycle()
+    val groups by vm.groups.collectAsStateWithLifecycle()
+    var editingGroup by remember { mutableStateOf<CategoryGroup?>(null) }
+    var creatingGroup by remember { mutableStateOf(false) }
     val status by vm.categoryStatus.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
     val res = LocalContext.current.resources
@@ -177,56 +184,173 @@ fun CategoriesScreen(vm: AppViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
-            items(cats, key = { it.id }) { c ->
-                Surface(
-                    onClick = { editing = c },
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        LedgerDot(c.color, 14.dp)
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(c.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                res.getQuantityString(R.plurals.items_count, c.itemCount, c.itemCount),
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Text(Br.money(c.totalCents), style = MaterialTheme.typography.bodyMedium.merge(MoneyStyle))
-                    }
+            // One section per group, then categories without a group.
+            val sections = groups.map { g -> g to cats.filter { it.groupId == g.id } } +
+                listOf<Pair<CategoryGroup?, List<Category>>>(null to cats.filter { c -> c.groupId == null || groups.none { it.id == c.groupId } })
+            for ((g, list) in sections) {
+                if (g == null && list.isEmpty()) continue
+                item(key = "g${g?.id ?: "none"}") {
+                    GroupHeader(
+                        name = g?.name ?: stringResource(R.string.no_group),
+                        color = g?.color,
+                        totalCents = list.sumOf { it.totalCents },
+                        onClick = g?.let { { editingGroup = it } },
+                    )
+                }
+                items(list, key = { it.id }) { c -> CategoryRow(c) { editing = c } }
+            }
+            item {
+                TextButton(onClick = { creatingGroup = true }) {
+                    Icon(Icons.Rounded.Add, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.action_new_group))
                 }
             }
         }
     }
 
     if (creating) {
-        CategoryEditDialog(null, onDismiss = { creating = false }, onDelete = null) { name, _ ->
-            scope.launch { vm.addCategory(name) }
+        CategoryEditDialog(null, groups, onDismiss = { creating = false }, onDelete = null) { name, _, groupId ->
+            scope.launch {
+                val id = vm.addCategory(name)
+                if (id != null && groupId != null) vm.setCategoryGroup(id, groupId)
+            }
             creating = false
         }
     }
     editing?.let { c ->
         CategoryEditDialog(
-            c,
+            c, groups,
             onDismiss = { editing = null },
             onDelete = { vm.deleteCategory(c.id); editing = null },
-        ) { name, color ->
-            vm.updateCategory(c.id, name, color); editing = null
+        ) { name, color, groupId ->
+            vm.updateCategory(c.id, name, color)
+            if (groupId != c.groupId) vm.setCategoryGroup(c.id, groupId)
+            editing = null
         }
     }
+    if (creatingGroup) {
+        GroupEditDialog(null, onDismiss = { creatingGroup = false }, onDelete = null) { name, _ ->
+            vm.addGroup(name); creatingGroup = false
+        }
+    }
+    editingGroup?.let { g ->
+        GroupEditDialog(
+            g,
+            onDismiss = { editingGroup = null },
+            onDelete = { vm.deleteGroup(g.id); editingGroup = null },
+        ) { name, color -> vm.updateGroup(g.id, name, color); editingGroup = null }
+    }
+}
+
+@Composable
+private fun GroupHeader(name: String, color: Int?, totalCents: Long, onClick: (() -> Unit)?) {
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(start = 4.dp, end = 4.dp, top = 14.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (color != null) {
+            Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(Color(color)))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(name.uppercase(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        Text(Br.money(totalCents), style = MaterialTheme.typography.labelLarge.merge(MoneyStyle), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (onClick != null) {
+            Spacer(Modifier.width(4.dp))
+            Icon(Icons.Rounded.Edit, stringResource(R.string.action_edit), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun CategoryRow(c: Category, onClick: () -> Unit) {
+    val res = LocalContext.current.resources
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            LedgerDot(c.color, 14.dp)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(c.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    res.getQuantityString(R.plurals.items_count, c.itemCount, c.itemCount),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(Br.money(c.totalCents), style = MaterialTheme.typography.bodyMedium.merge(MoneyStyle))
+        }
+    }
+}
+
+/** Create (group = null) or edit a group. Delete asks for a second tap. */
+@Composable
+private fun GroupEditDialog(group: CategoryGroup?, onDismiss: () -> Unit, onDelete: (() -> Unit)?, onSave: (String, Int) -> Unit) {
+    var name by remember { mutableStateOf(group?.name ?: "") }
+    var color by remember { mutableIntStateOf(group?.color ?: Db.GROUP_COLORS.first()) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(if (group == null) R.string.new_group_title else R.string.edit_group_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { if (it.length <= 30) name = it },
+                    label = { Text(stringResource(R.string.ledger_name)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (group != null) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Db.GROUP_COLORS.forEach { c ->
+                            Box(
+                                Modifier.size(28.dp).clip(CircleShape).background(Color(c))
+                                    .then(if (c == color) Modifier.border(3.dp, Color.White, CircleShape) else Modifier)
+                                    .clickable { color = c },
+                            )
+                        }
+                    }
+                }
+                if (onDelete != null && group != null) {
+                    if (!confirmDelete) {
+                        TextButton(onClick = { confirmDelete = true }) {
+                            Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
+                        }
+                    } else {
+                        Text(stringResource(R.string.delete_group_body), style = MaterialTheme.typography.bodySmall)
+                        Button(onClick = onDelete) { Text(stringResource(R.string.action_delete_group)) }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = { onSave(name.trim(), color) }) {
+                Text(stringResource(if (group == null) R.string.action_create else R.string.action_save))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    )
 }
 
 /** Create (category = null) or edit a category. Delete asks for a second tap. */
 @Composable
 fun CategoryEditDialog(
     category: Category?,
+    groups: List<CategoryGroup>,
     onDismiss: () -> Unit,
     onDelete: (() -> Unit)?,
-    onSave: (String, Int) -> Unit,
+    onSave: (name: String, color: Int, groupId: Long?) -> Unit,
 ) {
     var name by remember { mutableStateOf(category?.name ?: "") }
+    var groupId by remember { mutableStateOf(category?.groupId) }
     var color by remember { mutableIntStateOf(category?.color ?: Db.CATEGORY_COLORS.first()) }
     var confirmDelete by remember { mutableStateOf(false) }
     val res = LocalContext.current.resources
@@ -242,6 +366,21 @@ fun CategoryEditDialog(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     modifier = Modifier.fillMaxWidth(),
+                )
+                Text(stringResource(R.string.label_group), style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    groups.forEach { g ->
+                        FilterChip(
+                            selected = groupId == g.id,
+                            onClick = { groupId = if (groupId == g.id) null else g.id },
+                            label = { Text(g.name) },
+                            leadingIcon = { Box(Modifier.size(10.dp).clip(CircleShape).background(Color(g.color))) },
+                        )
+                    }
+                }
+                Text(
+                    stringResource(if (category == null) R.string.group_hint_new else R.string.group_hint_edit),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (category != null) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -270,7 +409,7 @@ fun CategoryEditDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = name.isNotBlank(), onClick = { onSave(name.trim(), color) }) {
+            TextButton(enabled = name.isNotBlank(), onClick = { onSave(name.trim(), color, groupId) }) {
                 Text(stringResource(if (category == null) R.string.action_create else R.string.action_save))
             }
         },

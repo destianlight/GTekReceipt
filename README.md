@@ -45,7 +45,20 @@ Rio de Janeiro (RJ) only for now.
   (tap the category chip on an item) becomes the rule for that product everywhere and is never overridden by the AI.
 - **Categories screen**: status, "Categorise now", add, rename, recolour, delete (items go back to uncategorised).
 - Reports: "By category" (item totals). Export: Category column in the Items sheet and the CSV.
-- Database version 2 (migration adds categories, product memory, item category; old items keep working).
+- (Build 3 used database version 2.)
+
+## Build 4: category groups + donut
+
+- Two levels: **group → category**. Starts with 5 groups: Alimentação (Mercearia, Hortifruti, Carnes, Padaria,
+  Laticínios, Bebidas), Casa (Limpeza, Casa), Cuidados pessoais (Higiene, Farmácia), Pet, Outros.
+  ("Alimentos" is now "Mercearia".)
+- Groups are **managed by the AI**: a new category comes back with a group (existing, or a new broad one when none fits,
+  max 10 groups); categories without a group get one on the next run. The user can rename/recolour/delete groups and
+  choose a category's group (then the AI never moves it). Deleting a group sends its categories back to the AI.
+- Reports: **donut chart by group** (total in the middle, up to 6 slices + "Rest", legend with %). Tap a slice or row
+  to filter "By category" to that group; tap again to clear.
+- Categories screen is organised by group. Export: Group column next to Category.
+- **Database version 3, no migration yet**: an older database is wiped and recreated on first start (development only).
 
 Later: AI reading of receipt photos, manual entry.
 

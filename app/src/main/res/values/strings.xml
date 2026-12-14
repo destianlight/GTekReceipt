@@ -163,7 +163,7 @@
     <string name="msg_category_exists">A category called “%1$s” already exists.</string>
     <string name="categories_title">Categories</string>
     <string name="categories_row_body">Shared by all ledgers. Rename, add or delete.</string>
-    <string name="categories_explain">Categories are shared by all ledgers. The AI uses these and adds new ones when nothing fits. Tap one to rename it, change its colour or delete it.</string>
+    <string name="categories_explain">Categories sit in groups and are shared by all ledgers. The AI uses these and adds new categories and groups when nothing fits. Tap a category or a group name to edit it.</string>
     <string name="cat_running">Categorising items…</string>
     <string name="cat_last_provider">Last used: %1$s</string>
     <string name="cat_no_keys">No AI key yet. Add a free Gemini key to sort items automatically.</string>
@@ -178,6 +178,19 @@
     <string name="pick_category_rule">Your choice is remembered for this product in every receipt.</string>
     <string name="no_category">No category</string>
     <string name="report_categories">By category</string>
+    <string name="report_groups">By group</string>
+    <string name="no_group">No group</string>
+    <string name="donut_rest">Rest</string>
+    <string name="donut_hint_clear">Tap the same group again to show all categories.</string>
+    <string name="action_new_group">New group</string>
+    <string name="new_group_title">New group</string>
+    <string name="edit_group_title">Edit group</string>
+    <string name="delete_group_body">Its categories stay, without a group, and the AI puts them in groups again.</string>
+    <string name="action_delete_group">Delete group</string>
+    <string name="label_group">Group</string>
+    <string name="group_hint_new">Leave empty and the AI chooses the group.</string>
+    <string name="group_hint_edit">If you choose the group, the AI won\'t change it.</string>
+    <string name="msg_group_exists">A group called “%1$s” already exists.</string>
     <plurals name="cat_uncategorised">
         <item quantity="one">%d item without a category</item>
         <item quantity="other">%d items without a category</item>
@@ -225,6 +238,7 @@
         <item>Code</item>
         <item>Item</item>
         <item>Category</item>
+        <item>Group</item>
         <item>Qty</item>
         <item>Unit</item>
         <item>Unit price</item>
@@ -239,6 +253,7 @@
         <item>Code</item>
         <item>Item</item>
         <item>Category</item>
+        <item>Group</item>
         <item>Qty</item>
         <item>Unit</item>
         <item>Unit price</item>

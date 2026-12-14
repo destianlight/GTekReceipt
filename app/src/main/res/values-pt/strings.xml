@@ -162,7 +162,7 @@
     <string name="msg_category_exists">Já existe uma categoria chamada “%1$s”.</string>
     <string name="categories_title">Categorias</string>
     <string name="categories_row_body">Compartilhadas por todos os livros. Renomear, criar ou excluir.</string>
-    <string name="categories_explain">As categorias são compartilhadas por todos os livros. A IA usa estas e cria novas quando nenhuma serve. Toque em uma para renomear, mudar a cor ou excluir.</string>
+    <string name="categories_explain">As categorias ficam em grupos e são compartilhadas por todos os livros. A IA usa estas e cria categorias e grupos novos quando nada serve. Toque numa categoria ou no nome de um grupo para editar.</string>
     <string name="cat_running">Categorizando itens…</string>
     <string name="cat_last_provider">Último usado: %1$s</string>
     <string name="cat_no_keys">Nenhuma chave de IA ainda. Adicione uma chave grátis do Gemini para separar os itens automaticamente.</string>
@@ -177,6 +177,19 @@
     <string name="pick_category_rule">Sua escolha vale para este produto em todos os recibos.</string>
     <string name="no_category">Sem categoria</string>
     <string name="report_categories">Por categoria</string>
+    <string name="report_groups">Por grupo</string>
+    <string name="no_group">Sem grupo</string>
+    <string name="donut_rest">Demais</string>
+    <string name="donut_hint_clear">Toque no mesmo grupo de novo para ver todas as categorias.</string>
+    <string name="action_new_group">Novo grupo</string>
+    <string name="new_group_title">Novo grupo</string>
+    <string name="edit_group_title">Editar grupo</string>
+    <string name="delete_group_body">As categorias dele continuam, sem grupo, e a IA coloca elas em grupos de novo.</string>
+    <string name="action_delete_group">Excluir grupo</string>
+    <string name="label_group">Grupo</string>
+    <string name="group_hint_new">Deixe vazio e a IA escolhe o grupo.</string>
+    <string name="group_hint_edit">Se você escolher o grupo, a IA não muda mais.</string>
+    <string name="msg_group_exists">Já existe um grupo chamado “%1$s”.</string>
     <plurals name="cat_uncategorised">
         <item quantity="one">%d item sem categoria</item>
         <item quantity="other">%d itens sem categoria</item>
@@ -224,6 +237,7 @@
         <item>Código</item>
         <item>Item</item>
         <item>Categoria</item>
+        <item>Grupo</item>
         <item>Qtd.</item>
         <item>Unid.</item>
         <item>Valor unit.</item>
@@ -238,6 +252,7 @@
         <item>Código</item>
         <item>Item</item>
         <item>Categoria</item>
+        <item>Grupo</item>
         <item>Qtd.</item>
         <item>Unid.</item>
         <item>Valor unit.</item>
